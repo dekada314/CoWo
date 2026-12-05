@@ -34,7 +34,10 @@ class Handler(BaseHTTPRequestHandler):
             }
             response = {
                 "choices": [
-                    {"finish_reason": "stop", "message": {"content": json.dumps(data)}}
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(data)},
+                    }
                 ]
             }
         elif "Answer only from" in body["messages"][0]["content"]:
@@ -45,21 +48,30 @@ class Handler(BaseHTTPRequestHandler):
             }
             response = {
                 "choices": [
-                    {"finish_reason": "stop", "message": {"content": json.dumps(data)}}
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(data)},
+                    }
                 ]
             }
         elif "Summarize the evidence" in body["messages"][0]["content"]:
             data = {"summary": "Test evidence", "concepts": ["Chunking"]}
             response = {
                 "choices": [
-                    {"finish_reason": "stop", "message": {"content": json.dumps(data)}}
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(data)},
+                    }
                 ]
             }
         else:
             data = {
                 "summary": "Integration test card (stub model)",
                 "key_points": ["Document analyzed by the test pipeline"],
-                "community": {"name": "Computing", "description": "Test community"},
+                "community": {
+                    "name": "Computing",
+                    "description": "Test community",
+                },
                 "domain": {"name": "RAG", "description": "Test domain"},
                 "concepts": [
                     {"name": "Chunking", "description": "Test concept"},
@@ -69,7 +81,10 @@ class Handler(BaseHTTPRequestHandler):
             }
             response = {
                 "choices": [
-                    {"finish_reason": "stop", "message": {"content": json.dumps(data)}}
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(data)},
+                    }
                 ]
             }
         encoded = json.dumps(response).encode()

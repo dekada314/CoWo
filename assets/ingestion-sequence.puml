@@ -1,0 +1,75 @@
+@startuml
+title Загрузка документа и построение графа знаний
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 15
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Пользователь" as User
+boundary "React-интерфейс" as Frontend
+control "REST API" as API
+database "PostgreSQL" as PG
+collections "MinIO (S3)" as S3
+queue "RabbitMQ" as Rabbit
+control "Taskiq worker" as Worker
+control "Парсер" as Parser
+participant "LLM API" as LLM
+database "FalkorDB" as Graph
+
+User -> Frontend: выбрать документ
+Frontend -> API: POST /ingestion/documents\nJWT + multipart/form-data
+activate API
+API -> API: проверить пользователя, тип и размер файла
+API -> S3: сохранить оригинал
+S3 --> API: object_key
+API -> PG: создать документ, версию и задание
+PG --> API: job_id, статус QUEUED
+API -> Rabbit: опубликовать ingestion(job_id)
+API --> Frontend: 202 Accepted + job_id
+deactivate API
+Frontend --> User: показать состояние обработки
+
+Rabbit -> Worker: доставить ingestion(job_id)
+activate Worker
+Worker -> PG: атомарно захватить задание
+PG --> Worker: метаданные и lease_token
+Worker -> S3: прочитать оригинал
+S3 --> Worker: содержимое документа
+Worker -> Parser: извлечь и разбить текст
+Parser --> Worker: текстовые фрагменты
+Worker -> LLM: сформировать русскую карточку знаний
+LLM --> Worker: summary, домен, концепции
+Worker -> LLM: получить embeddings домена и концепций
+LLM --> Worker: векторы
+Worker -> Graph: найти близкие концепции
+Graph --> Worker: кандидаты нормализации
+Worker -> Graph: записать домен, концепции и связи
+Worker -> PG: сохранить карточку и статус COMPLETED
+Worker -> Rabbit: подтвердить выполнение
+deactivate Worker
+
+loop пока обработка не завершена
+  Frontend -> API: GET /ingestion/jobs/{job_id}
+  API -> PG: получить состояние задания
+  PG --> API: status, stage
+  API --> Frontend: состояние обработки
+end
+
+Frontend -> API: GET /ingestion/jobs/{job_id}/card
+API -> PG: получить карточку знаний
+PG --> API: карточка
+API --> Frontend: краткая выжимка и ссылка на оригинал
+Frontend --> User: показать карточку и граф
+
+opt скачать исходный документ
+  User -> Frontend: скачать оригинал
+  Frontend -> API: GET /ingestion/jobs/{job_id}/original
+  API -> S3: прочитать объект
+  S3 --> API: поток файла
+  API --> Frontend: поток файла
+  Frontend --> User: оригинал документа
+end
+@enduml

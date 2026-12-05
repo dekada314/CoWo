@@ -1,0 +1,33 @@
+[project]
+name = "cowo-auth"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.15",
+    "asyncpg>=0.32.0",
+    "cryptography>=44",
+    "email-validator>=2.3.0",
+    "fastapi>=0.143.3",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic-settings>=2.16.0",
+    "pyjwt>=2.15.1",
+    "redis>=8.1.0",
+    "sqlalchemy[asyncio]>=2.1.5",
+    "structlog>=26.1.0",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.28.1", "pytest>=9.1.1", "ruff>=0.14.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 80
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "ASYNC"]
+ignore = ["E501"]

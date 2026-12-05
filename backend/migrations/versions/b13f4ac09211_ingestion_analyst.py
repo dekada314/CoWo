@@ -13,7 +13,8 @@ depends_on = None
 def upgrade() -> None:
     op.add_column("ingestion_jobs", sa.Column("lease_token", sa.Uuid()))
     op.add_column(
-        "ingestion_jobs", sa.Column("lease_expires_at", sa.DateTime(timezone=True))
+        "ingestion_jobs",
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True)),
     )
     for name in ("next_attempt_at", "next_dispatch_at"):
         op.add_column(
@@ -26,7 +27,9 @@ def upgrade() -> None:
             ),
         )
     op.create_index(
-        "ix_ingestion_jobs_dispatch", "ingestion_jobs", ["status", "next_dispatch_at"]
+        "ix_ingestion_jobs_dispatch",
+        "ingestion_jobs",
+        ["status", "next_dispatch_at"],
     )
     op.create_table(
         "knowledge_cards",

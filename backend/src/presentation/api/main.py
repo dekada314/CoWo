@@ -12,33 +12,38 @@ from fastapi.responses import JSONResponse
 
 from src.application.auth.contracts import (
     AuthError,
-    EmailAlreadyRegistered,
     InactiveUser,
-    InvalidCredentials,
-    RefreshTokenReuse,
 )
-from src.application.auth.provider import AuthProvider
-from src.application.graph.contracts import GraphConceptNotFound, GraphUnavailable
+from src.application.graph.contracts import (
+    GraphConceptNotFound,
+    GraphUnavailable,
+)
 from src.application.graph.provider import GraphProvider
-from src.application.ingestion.provider import IngestionProvider
+from src.application.llm.provider import LLMProfileProvider
 from src.application.retrieval.contracts import (
     KnowledgeNotFound,
     RetrievalUnavailable,
 )
 from src.application.retrieval.provider import RetrievalProvider
-from src.application.services.service_provider import ServiceProvider
-from src.core.logging import configure_logging, reset_log_context, start_log_context
+from src.core.logging import (
+    configure_logging,
+    reset_log_context,
+    start_log_context,
+)
 from src.core.settings import get_settings
 from src.infrastructure.clients.clients_provider import ClientsProvider
 from src.infrastructure.database.database_provider import DBConnectionProvider
+from src.infrastructure.database.repositories.knowledge_store_provider import (
+    KnowledgeStoreProvider,
+)
 from src.infrastructure.database.repositories.repository_provider import (
     RepositoryProvider,
 )
-from src.infrastructure.taskiq.broker import broker
-from src.presentation.api.v1.auth_routes import router as auth_router
+from src.infrastructure.storages.provider import StorageProvider
 from src.presentation.api.v1.graph_routes import router as graph_router
 from src.presentation.api.v1.health_routes import router as health_router
-from src.presentation.api.v1.ingestion_routes import router as ingestion_router
+from src.presentation.api.v1.internal_routes import router as internal_router
+from src.presentation.api.v1.llm_routes import router as llm_router
 from src.presentation.api.v1.retrieval_routes import router as retrieval_router
 
 config = get_settings()
@@ -47,10 +52,10 @@ logger = structlog.get_logger(__name__)
 container = make_async_container(
     DBConnectionProvider(config.postgres),
     ClientsProvider(config),
-    ServiceProvider(config),
+    StorageProvider(config),
     RepositoryProvider(),
-    AuthProvider(config),
-    IngestionProvider(config),
+    KnowledgeStoreProvider(config),
+    LLMProfileProvider(config),
     RetrievalProvider(config),
     GraphProvider(),
     FastapiProvider(),
@@ -59,17 +64,10 @@ container = make_async_container(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator:
-    broker_started = False
     try:
-        await broker.startup()
-        broker_started = True
         yield
     finally:
-        try:
-            if broker_started:
-                await broker.shutdown()
-        finally:
-            await container.close()
+        await container.close()
 
 
 app = FastAPI(
@@ -91,18 +89,9 @@ app.add_middleware(
 
 @app.exception_handler(AuthError)
 async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
-    if isinstance(exc, EmailAlreadyRegistered):
-        code = status.HTTP_409_CONFLICT
-        detail = "email_already_registered"
-    elif isinstance(exc, InactiveUser):
+    if isinstance(exc, InactiveUser):
         code = status.HTTP_403_FORBIDDEN
         detail = "user_inactive"
-    elif isinstance(exc, InvalidCredentials):
-        code = status.HTTP_401_UNAUTHORIZED
-        detail = "invalid_credentials"
-    elif isinstance(exc, RefreshTokenReuse):
-        code = status.HTTP_401_UNAUTHORIZED
-        detail = "refresh_token_reused"
     else:
         code = status.HTTP_401_UNAUTHORIZED
         detail = "invalid_token"
@@ -112,17 +101,6 @@ async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
         content={"detail": detail},
         headers=headers,
     )
-    if code == status.HTTP_401_UNAUTHORIZED and request.url.path == (
-        "/api/v1/auth/refresh"
-    ):
-        response.delete_cookie(
-            key=config.auth.refresh_cookie_name,
-            path=config.auth.refresh_cookie_path,
-            domain=config.auth.cookie_domain,
-            secure=config.auth.cookie_secure,
-            httponly=True,
-            samesite=config.auth.cookie_samesite,
-        )
     return response
 
 
@@ -169,7 +147,15 @@ async def graph_unavailable_handler(
 @app.middleware("http")
 async def request_logging(request: Request, call_next) -> Response:
     request_id = str(uuid4())
-    trace_id = uuid4().hex
+    incoming_trace = request.headers.get("X-Trace-ID", "")
+    trace_id = (
+        incoming_trace
+        if request.url.path.startswith("/api/v1/internal/")
+        and incoming_trace
+        and len(incoming_trace) <= 64
+        and all(char.isalnum() or char == "-" for char in incoming_trace)
+        else uuid4().hex
+    )
     context_tokens = start_log_context(
         trace_id=trace_id,
         request_id=request_id,
@@ -204,9 +190,9 @@ async def request_logging(request: Request, call_next) -> Response:
 setup_dishka(container=container, app=app)
 router = APIRouter(prefix="/api/v1")
 
-router.include_router(auth_router)
 router.include_router(health_router)
-router.include_router(ingestion_router)
+router.include_router(llm_router)
+router.include_router(internal_router)
 router.include_router(retrieval_router)
 router.include_router(graph_router)
 

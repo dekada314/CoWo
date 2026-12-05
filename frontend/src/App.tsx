@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   Network,
   Server,
+  Settings2,
   X,
 } from "lucide-react";
 import { AskPanel } from "./components/AskPanel";
@@ -16,11 +17,12 @@ import { AuthScreen } from "./components/AuthScreen";
 import { CardModal } from "./components/CardModal";
 import { GraphExplorer } from "./components/GraphExplorer";
 import { JobsTable } from "./components/JobsTable";
+import { LLMSettingsPanel } from "./components/LLMSettingsPanel";
 import { UploadZone } from "./components/UploadZone";
 import { api, humanizeError, refreshAccessToken } from "./lib/api";
 import type { KnowledgeCard, StoredJob, User } from "./types";
 
-type View = "library" | "graph" | "ask";
+type View = "library" | "graph" | "ask" | "settings";
 
 type OpenCard = {
   card: KnowledgeCard;
@@ -117,7 +119,6 @@ export default function App() {
       try {
         setJobs(await api.listDocuments());
       } catch {
-        // Keep the optimistic entries; polling will still update their status.
       }
       setNotice({ kind: "success", text: created.length === 1 ? "Документ принят в обработку" : `${created.length} документов приняты в обработку` });
     } catch (error) {
@@ -235,6 +236,9 @@ export default function App() {
           <button className={view === "ask" ? "is-active" : ""} onClick={() => setView("ask")}>
             <MessageSquareText size={19} /> Спросить базу
           </button>
+          <button className={view === "settings" ? "is-active" : ""} onClick={() => setView("settings")}>
+            <Settings2 size={19} /> Модели
+          </button>
         </nav>
         <div className="system-card">
           <span><Server size={17} /></span>
@@ -285,12 +289,13 @@ export default function App() {
               />
             </div>
           </div>
-        ) : view === "graph" ? <GraphExplorer onOpenCard={openGraphCard} /> : <AskPanel />}
+        ) : view === "graph" ? <GraphExplorer onOpenCard={openGraphCard} /> : view === "settings" ? <LLMSettingsPanel /> : <AskPanel />}
 
         <nav className="mobile-nav" aria-label="Мобильная навигация">
           <button className={view === "library" ? "is-active" : ""} onClick={() => setView("library")}><LibraryBig size={19} /><span>Библиотека</span></button>
           <button className={view === "graph" ? "is-active" : ""} onClick={() => setView("graph")}><Network size={19} /><span>Граф</span></button>
           <button className={view === "ask" ? "is-active" : ""} onClick={() => setView("ask")}><MessageSquareText size={19} /><span>Спросить</span></button>
+          <button className={view === "settings" ? "is-active" : ""} onClick={() => setView("settings")}><Settings2 size={19} /><span>Модели</span></button>
         </nav>
       </main>
 

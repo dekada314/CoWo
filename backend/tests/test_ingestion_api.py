@@ -4,17 +4,20 @@ from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI
-
-from src.application.auth.service import AuthService
-from src.application.ingestion.contracts import JobView
-from src.application.ingestion.deletion import DocumentDeletionService
-from src.application.interfaces.storages.file_storage import FileStorage, StoredFile
-from src.core.settings import get_settings
-from src.domain.entities.user import User
-from src.domain.value_objects.email import Email
-from src.infrastructure.database.repositories.ingestion_store import IngestionStore
-from src.presentation.api.v1 import ingestion_routes
-from src.presentation.api.v1.ingestion_routes import router
+from ingestion_service.application.auth import AuthenticatedUser, require_user
+from ingestion_service.application.ingestion.contracts import JobView
+from ingestion_service.application.ingestion.deletion import (
+    DocumentDeletionService,
+)
+from ingestion_service.application.storage.file_storage import (
+    FileStorage,
+    StoredFile,
+)
+from ingestion_service.core.settings import get_settings
+from ingestion_service.infrastructure.database.repositories.ingestion_store import (
+    IngestionStore,
+)
+from ingestion_service.presentation.api.v1.ingestion_routes import router
 
 
 class FakeScope:
@@ -22,12 +25,31 @@ class FakeScope:
         self.dependencies = {
             IngestionStore: store,
             FileStorage: storage,
-            AuthService: auth,
             DocumentDeletionService: deletion,
         }
 
     async def get(self, dependency, component="", **kwargs):
         return self.dependencies[dependency]
+
+
+def test_presigned_upload_binds_expected_content_length():
+    from ingestion_service.infrastructure.storages.minio import MinioFileStorage
+
+    async def scenario():
+        client = AsyncMock()
+        client.generate_presigned_url.return_value = (
+            "http://minio/bucket/key?sig=1"
+        )
+        storage = MinioFileStorage(client, get_settings().minio)
+        prepared = await storage.create_upload(
+            "file.txt", "text/plain", "a" * 64, 123, 60
+        )
+        params = client.generate_presigned_url.await_args.kwargs["Params"]
+        assert params["ContentLength"] == 123
+        assert params["Metadata"]["sha256"] == "a" * 64
+        assert prepared.url == "/s3/bucket/key?sig=1"
+
+    asyncio.run(scenario())
 
 
 def test_upload_accepts_durable_job_and_validates_input(monkeypatch):
@@ -41,10 +63,7 @@ def test_upload_accepts_durable_job_and_validates_input(monkeypatch):
             AsyncMock(),
             AsyncMock(),
         )
-        user = User(uuid4(), Email("user@example.com"), True)
-        auth.authenticate_access.return_value = user
-        publish = AsyncMock()
-        monkeypatch.setattr(ingestion_routes, "publish_ingestion", publish)
+        user = AuthenticatedUser(id=uuid4())
         store.submit.return_value = JobView(
             id=uuid4(),
             document_version_id=uuid4(),
@@ -61,10 +80,13 @@ def test_upload_accepts_durable_job_and_validates_input(monkeypatch):
         )
         store.list_documents.return_value = []
         app = FastAPI()
+        app.dependency_overrides[require_user] = lambda: user
 
         @app.middleware("http")
         async def inject_scope(request, call_next):
-            request.state.dishka_container = FakeScope(store, storage, auth, deletion)
+            request.state.dishka_container = FakeScope(
+                store, storage, auth, deletion
+            )
             return await call_next(request)
 
         app.include_router(router, prefix="/api/v1")
@@ -83,7 +105,6 @@ def test_upload_accepts_durable_job_and_validates_input(monkeypatch):
             storage.upload_file.assert_awaited_once()
             store.submit.assert_awaited_once()
             assert store.submit.await_args.args[-1] == user.id
-            publish.assert_awaited_once_with(store.submit.return_value.id)
 
             documents = await client.get("/api/v1/ingestion/documents")
             assert documents.status_code == 200

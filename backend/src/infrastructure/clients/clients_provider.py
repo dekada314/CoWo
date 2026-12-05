@@ -4,7 +4,6 @@ import aioboto3
 import redis.asyncio as redis
 from botocore.client import Config
 from dishka import Provider, Scope, provide
-from falkordb.asyncio import FalkorDB
 from types_aiobotocore_s3 import S3Client
 
 from src.core.settings import Settings
@@ -35,7 +34,9 @@ class ClientsProvider(Provider):
             host=conf.host,
             port=conf.port,
             db=conf.db,
-            password=(conf.password.get_secret_value() if conf.password else None)
+            password=(
+                conf.password.get_secret_value() if conf.password else None
+            )
             or None,
             ssl=conf.ssl,
             max_connections=conf.max_connections,
@@ -43,21 +44,5 @@ class ClientsProvider(Provider):
             decode_responses=True,
         )
         await client.ping()
-        yield client
-        await client.aclose()
-
-    @provide(scope=Scope.APP)
-    async def falkor_client(self) -> AsyncIterable[FalkorDB]:
-        conf = self._config.falkordb
-        client = FalkorDB(
-            host=conf.host,
-            port=conf.port,
-            username=conf.username,
-            password=(conf.password.get_secret_value() if conf.password else None)
-            or None,
-            socket_timeout=conf.socket_timeout,
-            max_connections=conf.max_connections,
-        )
-        await client.connection.ping()
         yield client
         await client.aclose()

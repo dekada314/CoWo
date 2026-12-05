@@ -4,6 +4,34 @@ export type User = {
   is_active: boolean;
 };
 
+export type LLMProvider = "system" | "openai" | "gemini" | "ollama" | "custom";
+
+export type LLMSettings = {
+  provider: LLMProvider;
+  base_url: string;
+  analyst_model: string;
+  responder_model: string;
+  has_api_key: boolean;
+  has_embedding_api_key: boolean;
+  embedding: {
+    base_url: string;
+    model: string;
+    dimensions: number;
+    accepts_user_api_key: boolean;
+  };
+};
+
+export type LLMSettingsUpdate = {
+  provider: Exclude<LLMProvider, "system">;
+  base_url?: string | null;
+  analyst_model: string;
+  responder_model: string;
+  api_key?: string | null;
+  clear_api_key?: boolean;
+  embedding_api_key?: string | null;
+  clear_embedding_api_key?: boolean;
+};
+
 export type AuthResponse = {
   access_token: string;
   token_type: "bearer";
@@ -28,6 +56,14 @@ export type StoredJob = Job & {
   document_id?: string;
   filename: string;
   created_at: string;
+};
+
+export type DirectUpload = {
+  upload_id: string;
+  method: "PUT";
+  url: string;
+  headers: Record<string, string>;
+  expires_at: string;
 };
 
 export type Topic = {

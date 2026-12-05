@@ -1,13 +1,17 @@
 import type {
   Answer,
   AuthResponse,
+  DirectUpload,
   Job,
   KnowledgeGraph,
   KnowledgeCard,
+  LLMSettings,
+  LLMSettingsUpdate,
   ChatSession,
   StoredJob,
   User,
 } from "../types";
+import { createSHA256 } from "hash-wasm";
 
 export class ApiError extends Error {
   constructor(
@@ -28,10 +32,19 @@ const errorMessages: Record<string, string> = {
   refresh_token_reused: "Сессия отозвана из-за повторного использования токена",
   user_inactive: "Аккаунт деактивирован",
   llm_model_not_configured: "Локальная модель пока не настроена",
+  llm_api_key_required: "Для выбранного провайдера нужен API-ключ",
+  llm_base_url_required: "Укажите адрес OpenAI-совместимого API",
+  invalid_llm_base_url: "Укажите корректный HTTPS-адрес API без query-параметров",
+  system_provider_cannot_be_saved: "Системные настройки можно только восстановить кнопкой сброса",
   document_file_limit_exceeded: "Файл превышает допустимый размер",
   document_batch_limit_exceeded: "За раз можно загрузить не больше 10 документов",
   unsupported_document_type: "Поддерживаются PDF, DOCX, Markdown и TXT",
   empty_document: "Документ пуст",
+  upload_session_not_found: "Сессия загрузки не найдена",
+  upload_session_expired: "Время загрузки истекло. Повторите отправку",
+  upload_not_completed: "Файл ещё не загружен в объектное хранилище",
+  uploaded_object_mismatch: "Загруженный файл не совпадает с заявленными параметрами",
+  object_upload_failed: "Не удалось загрузить файл в объектное хранилище",
   invalid_filename: "Некорректное имя файла",
   document_has_no_text: "В документе не удалось найти текст",
   document_parse_failed: "Не удалось прочитать документ. Проверьте, что файл не повреждён",
@@ -181,6 +194,17 @@ export async function refreshAccessToken(): Promise<AuthResponse> {
   return response;
 }
 
+async function sha256(file: File): Promise<string> {
+  const hash = await createSHA256();
+  const reader = file.stream().getReader();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    hash.update(value);
+  }
+  return hash.digest();
+}
+
 export const api = {
   async register(email: string, password: string) {
     return rawRequest<User>(
@@ -206,16 +230,42 @@ export const api = {
     }
   },
   me: () => rawRequest<User>("/api/v1/auth/me"),
+  getLLMSettings: () => rawRequest<LLMSettings>("/api/v1/llm/settings"),
+  updateLLMSettings: (settings: LLMSettingsUpdate) =>
+    rawRequest<LLMSettings>("/api/v1/llm/settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
+  resetLLMSettings: () =>
+    rawRequest<LLMSettings>("/api/v1/llm/settings", { method: "DELETE" }),
   async upload(files: File[]) {
-    const body = new FormData();
-    const isBatch = files.length > 1;
-    for (const file of files) {
-      body.append(isBatch ? "files" : "file", file);
-    }
-    return rawRequest<Job | Job[]>(
-      `/api/v1/ingestion/documents${isBatch ? "/batch" : ""}`,
-      { method: "POST", body },
-    );
+    const jobs = await Promise.all(files.map(async (file) => {
+      const contentType = file.type || "application/octet-stream";
+      const checksum = await sha256(file);
+      const upload = await rawRequest<DirectUpload>("/api/v1/ingestion/uploads", {
+        method: "POST",
+        body: JSON.stringify({
+          filename: file.name,
+          size: file.size,
+          content_type: contentType,
+          sha256: checksum,
+        }),
+      });
+      const stored = await fetch(upload.url, {
+        method: upload.method,
+        headers: upload.headers,
+        body: file,
+        credentials: "omit",
+      });
+      if (!stored.ok) {
+        throw new ApiError(stored.status, "object_upload_failed");
+      }
+      return rawRequest<Job>(
+        `/api/v1/ingestion/uploads/${upload.upload_id}/complete`,
+        { method: "POST" },
+      );
+    }));
+    return jobs.length === 1 ? jobs[0] : jobs;
   },
   getJob: (id: string) => rawRequest<Job>(`/api/v1/ingestion/jobs/${id}`),
   listDocuments: () =>

@@ -3,11 +3,12 @@ import io
 from time import perf_counter
 
 import pytest
-
-from src.application.ingestion.contracts import IngestionError
-from src.core.settings import get_settings
-from src.pipelines.ingestion.parsing.async_parser import SubprocessParser
-from src.pipelines.ingestion.parsing.process import parse_document
+from ingestion_service.application.ingestion.contracts import IngestionError
+from ingestion_service.core.settings import get_settings
+from ingestion_service.pipelines.ingestion.parsing.async_parser import (
+    SubprocessParser,
+)
+from ingestion_service.pipelines.ingestion.parsing.process import parse_document
 
 
 def _pdf_with_text(text: str) -> bytes:
@@ -31,8 +32,12 @@ def _pdf_with_text(text: str) -> bytes:
         }
     )
     contents = DecodedStreamObject()
-    safe_text = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-    contents.set_data(f"BT /F1 12 Tf 50 790 Td ({safe_text}) Tj ET".encode("ascii"))
+    safe_text = (
+        text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    )
+    contents.set_data(
+        f"BT /F1 12 Tf 50 790 Td ({safe_text}) Tj ET".encode("ascii")
+    )
     page[NameObject("/Contents")] = writer._add_object(contents)
     output = io.BytesIO()
     writer.write(output)
@@ -56,7 +61,10 @@ def test_docx_and_pdf_use_same_chunk_budget():
     stream = io.BytesIO()
     docx.save(stream)
     pdf_data = _pdf_with_text("Document text")
-    for name, content in [("file.docx", stream.getvalue()), ("file.pdf", pdf_data)]:
+    for name, content in [
+        ("file.docx", stream.getvalue()),
+        ("file.pdf", pdf_data),
+    ]:
         chunks = asyncio.run(parse_document(content, name, 100, 5000))
         assert chunks
         assert all(len(chunk.text) <= 100 for chunk in chunks)
@@ -75,7 +83,9 @@ def test_docx_preserves_headings_and_table_only_content():
     stream = io.BytesIO()
     docx.save(stream)
 
-    chunks = asyncio.run(parse_document(stream.getvalue(), "table.docx", 1000, 5000))
+    chunks = asyncio.run(
+        parse_document(stream.getvalue(), "table.docx", 1000, 5000)
+    )
     text = "\n".join(chunk.text for chunk in chunks)
 
     assert "Заголовок раздела" in text

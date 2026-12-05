@@ -1,0 +1,3 @@
+{"user_id": "6a55d862-899c-47e0-b56c-c135ca943b0b", "auth_session_id": "33bb0b496dc14b62abb22a6d29cd5965", "event": "auth_session_created", "logger": "auth_service.application.service", "level": "info", "timestamp": "2026-12-05T13:11:25.822602Z"}
+{"user_id": "6a55d862-899c-47e0-b56c-c135ca943b0b", "auth_session_id": "33bb0b496dc14b62abb22a6d29cd5965", "event": "auth_session_refreshed", "logger": "auth_service.application.service", "level": "info", "timestamp": "2026-12-05T13:11:25.824294Z"}
+{"user_id": "6a55d862-899c-47e0-b56c-c135ca943b0b", "auth_session_id": "33bb0b496dc14b62abb22a6d29cd5965", "event": "auth_refresh_reuse_detected", "logger": "auth_service.application.service", "level": "warning", "timestamp": "2026-12-05T13:11:25.825571Z"}

@@ -7,7 +7,10 @@ backend and React frontend.
 
 ```text
 backend/       Python application, migrations and tests
+ingestion/     ingestion API, Taskiq runtime and document pipeline
 frontend/      React/Vite application and production image
+assets/        PlantUML diagrams for the project note
+docs/          architecture decisions and service boundaries
 nginx.conf     shared frontend reverse-proxy configuration
 docker-compose.yaml
 pyproject.toml
@@ -20,8 +23,14 @@ alembic.ini
 1. Copy env template and fill in secrets:
    ```bash
    cp .env.example .env
+   cp ingestion/.env.example ingestion/.env
    # edit .env and replace all `changeme_*` placeholders
    ```
+
+   The two files must use the same JWT secret and the same internal service
+   token. Configure the ingestion MinIO and RabbitMQ credentials to match their
+   services, and set matching PostgreSQL credentials in `ingestion/.env`.
+   The internal token must be random and at least 32 characters long.
 
 2. Build and start the API and its infrastructure:
 
@@ -33,6 +42,10 @@ alembic.ini
    before the API is started.
    PostgreSQL is exposed on `localhost:5432` by default while containers keep
    using the standard internal port `5432`.
+
+   The ingestion service uses a separate PostgreSQL volume and applies its own
+   Alembic migrations. Its database starts empty; existing documents are not
+   transferred automatically.
 
 3. Check liveness:
 
@@ -102,6 +115,14 @@ uv run pytest
 ```
 
 ## Analyst ingestion
+
+The thesis diagrams are available as PlantUML sources:
+
+- `assets/use-case.puml` — user and background use cases;
+- `assets/ingestion-sequence.puml` — document ingestion sequence.
+
+The current service split, direct S3 upload flow and the next microservice
+boundaries are described in `docs/architecture.md`.
 
 The ingestion workflow extracts a summary, key points, a domain and concepts.
 Cards live in PostgreSQL (`knowledge_cards`), originals remain private S3 objects,
@@ -177,6 +198,16 @@ name prevents them from being mixed with vectors produced by an older provider.
 Existing documents from another embedding space must be processed again before
 they appear in the Qwen graph and retrieval results.
 
+Each user can select OpenAI, Gemini, local Ollama or a custom
+OpenAI-compatible HTTPS endpoint in the **Models** screen. Provider keys are
+encrypted in PostgreSQL with `pgcrypto` and are never returned by the API.
+Set a separate random `LLM_CREDENTIAL_KEY` in production. Analyst and responder
+models are user-specific. The embedding endpoint, model and vector dimension are
+system-wide because one FalkorDB vector index cannot safely mix incompatible
+embedding spaces. A user may supply only a credential for that fixed embedding
+endpoint. Changing the system embedding model requires a new graph or a full
+reindex.
+
 Start/recreate services after changing `.env`:
 
 ```bash
@@ -211,6 +242,13 @@ GET  /api/v1/ingestion/jobs/{id}/original  # streamed download
 POST /api/v1/ingestion/jobs/{id}/retry     # retry a failed job, resets attempt budget
 DELETE /api/v1/ingestion/jobs/{id}         # remove card, graph links and original
 ```
+
+The web client uses the scalable upload path: it requests a short-lived signed
+PUT URL from `POST /api/v1/ingestion/uploads`, sends the file through `/s3/`
+directly to MinIO and finalizes it with
+`POST /api/v1/ingestion/uploads/{upload_id}/complete`. The API validates object
+size and signed SHA-256 metadata before creating a job. RabbitMQ remains private;
+only the ingestion API can publish Taskiq jobs.
 
 ## Retrieval and answers
 

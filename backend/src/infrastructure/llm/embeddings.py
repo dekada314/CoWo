@@ -5,7 +5,7 @@ from time import perf_counter
 import httpx
 import structlog
 
-from src.application.ingestion.contracts import IngestionError
+from src.contracts.ingestion import IngestionError
 from src.core.settings import LLMSettings
 
 logger = structlog.get_logger(__name__)
@@ -25,13 +25,19 @@ class OpenAIEmbeddingClient:
             config.embedding_dimensions is not None
             and config.embedding_dimensions != dimension
         ):
-            raise ValueError("embedding dimensions must match FalkorDB dimensions")
+            raise ValueError(
+                "embedding dimensions must match FalkorDB dimensions"
+            )
         self.slots = asyncio.Semaphore(config.max_concurrency)
 
     def _headers(self) -> dict[str, str]:
-        if self.config.api_key and self.config.api_key.get_secret_value():
-            return {"Authorization": f"Bearer {self.config.api_key.get_secret_value()}"}
+        key = self.config.embedding_api_key or self.config.api_key
+        if key and key.get_secret_value():
+            return {"Authorization": f"Bearer {key.get_secret_value()}"}
         return {}
+
+    def _base_url(self) -> str:
+        return self.config.embedding_base_url or self.config.base_url
 
     def _prepare_input(self, text: str, input_type: str) -> str:
         if self.config.model_embedding.casefold().startswith("qwen3-embedding"):
@@ -65,14 +71,15 @@ class OpenAIEmbeddingClient:
                 if self.config.embedding_dimensions is not None:
                     payload["dimensions"] = self.config.embedding_dimensions
                 response = await self.client.post(
-                    self.config.base_url.rstrip("/") + "/embeddings",
+                    self._base_url().rstrip("/") + "/embeddings",
                     json=payload,
                     headers=self._headers(),
                     timeout=self.config.timeout_seconds,
                 )
             if response.status_code >= 400:
                 retryable = (
-                    response.status_code in {408, 429} or response.status_code >= 500
+                    response.status_code in {408, 429}
+                    or response.status_code >= 500
                 )
                 logger.error(
                     "embedding_request_failed",
@@ -83,16 +90,22 @@ class OpenAIEmbeddingClient:
                     retryable=retryable,
                 )
                 raise IngestionError(
-                    f"embedding_http_{response.status_code}", retryable=retryable
+                    f"embedding_http_{response.status_code}",
+                    retryable=retryable,
                 )
             raw_data = response.json()["data"]
             indexed_data = [
                 (item.get("index", position), item)
                 for position, item in enumerate(raw_data)
             ]
-            if sorted(index for index, _ in indexed_data) != list(range(len(texts))):
+            if sorted(index for index, _ in indexed_data) != list(
+                range(len(texts))
+            ):
                 raise ValueError
-            data = [item for _, item in sorted(indexed_data, key=lambda pair: pair[0])]
+            data = [
+                item
+                for _, item in sorted(indexed_data, key=lambda pair: pair[0])
+            ]
             vectors = [item["embedding"] for item in data]
             if len(vectors) != len(texts) or any(
                 len(vector) != self.dimension
@@ -116,8 +129,10 @@ class OpenAIEmbeddingClient:
                 error_code="embedding_unavailable",
                 retryable=True,
             )
-            raise IngestionError("embedding_unavailable", retryable=True) from exc
-        except (KeyError, TypeError, ValueError):
+            raise IngestionError(
+                "embedding_unavailable", retryable=True
+            ) from exc
+        except KeyError, TypeError, ValueError:
             logger.error(
                 "embedding_response_invalid",
                 **attributes,
@@ -125,7 +140,9 @@ class OpenAIEmbeddingClient:
                 error_code="embedding_invalid_response",
                 retryable=True,
             )
-            raise IngestionError("embedding_invalid_response", retryable=True) from None
+            raise IngestionError(
+                "embedding_invalid_response", retryable=True
+            ) from None
 
     async def embed_passages(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

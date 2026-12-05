@@ -12,7 +12,9 @@ from src.core.settings import PostgresSettings
 
 
 class DBConnectionProvider(Provider):
-    def __init__(self, config: PostgresSettings, scope=None, component=None, when=None):
+    def __init__(
+        self, config: PostgresSettings, scope=None, component=None, when=None
+    ):
         super().__init__(scope, component, when)
         self._config = config
 

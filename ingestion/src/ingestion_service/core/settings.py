@@ -1,0 +1,275 @@
+from pathlib import Path
+
+from pydantic import (
+    AmqpDsn,
+    Field,
+    PostgresDsn,
+    SecretStr,
+    computed_field,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+
+class DatabaseSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_POSTGRES_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    host: str = "ingestion-postgres"
+    port: int = 5432
+    user: str
+    password: SecretStr
+    db: str
+    pool_size: int = Field(default=5, ge=1)
+    max_overflow: int = Field(default=10, ge=0)
+
+    @computed_field
+    @property
+    def url(self) -> str:
+        return str(
+            PostgresDsn.build(
+                scheme="postgresql+asyncpg",
+                username=self.user,
+                password=self.password.get_secret_value(),
+                host=self.host,
+                port=self.port,
+                path=self.db,
+            )
+        )
+
+
+class MinioSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_MINIO_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    host: str = "minio"
+    port: int = 9000
+    access_key: SecretStr
+    secret_key: SecretStr
+    bucket: str = "documents"
+    secure: bool = False
+    presigned_proxy_prefix: str = "/s3"
+    presigned_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+
+    @computed_field
+    @property
+    def endpoint_url(self) -> str:
+        scheme = "https" if self.secure else "http"
+        return f"{scheme}://{self.host}:{self.port}"
+
+
+class RabbitSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_RABBITMQ_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    host: str = "rabbitmq"
+    port: int = 5672
+    user: str
+    password: SecretStr
+
+    @computed_field
+    @property
+    def url(self) -> str:
+        return str(
+            AmqpDsn.build(
+                scheme="amqp",
+                username=self.user,
+                password=self.password.get_secret_value(),
+                host=self.host,
+                port=self.port,
+            )
+        )
+
+
+class FalkorSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_FALKORDB_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    host: str = "falkor"
+    port: int = 6379
+    username: str | None = None
+    password: SecretStr | None = None
+    graph_name: str = "knowledge_graph_qwen35"
+    max_connections: int = Field(default=10, ge=2)
+    socket_timeout: int = Field(default=5, ge=1)
+    embedding_dim: int = Field(default=1024, ge=1)
+
+
+class AuthSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_AUTH_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    jwks_url: str = "http://auth:8000/.well-known/jwks.json"
+    jwks_cache_seconds: int = Field(default=300, ge=5, le=86400)
+    issuer: str = "cowo"
+    audience: str = "cowo-api"
+    clock_skew_seconds: int = Field(default=5, ge=0, le=300)
+
+
+class BackendSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_BACKEND_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    base_url: str = "http://app:8000"
+    service_token: SecretStr = Field(min_length=32)
+    timeout_seconds: float = Field(default=30, gt=0)
+
+
+class LLMSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_LLM_",
+        env_file=ENV_FILE,
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+    base_url: str = "http://host.docker.internal:11434/v1"
+    api_key: SecretStr | None = None
+    model_analyst: str = "llama3.2:3b"
+    model_responder: str = "llama3.2:3b"
+    model_embedding: str = "qwen3-embedding:0.6b"
+    embedding_base_url: str | None = None
+    embedding_api_key: SecretStr | None = None
+    embedding_dimensions: int | None = Field(default=1024, ge=1)
+    reasoning_effort: str = "none"
+    seed: int | None = None
+    timeout_seconds: float = Field(default=600, gt=0)
+    max_concurrency: int = Field(default=1, ge=1, le=32)
+    max_output_tokens: int = Field(default=2048, ge=256)
+    evidence_output_tokens: int = Field(default=512, ge=256)
+    community_output_tokens: int = Field(default=384, ge=128)
+    input_chars: int = Field(default=12000, ge=6000, le=100000)
+    max_calls_per_document: int = Field(default=128, ge=1, le=1024)
+    embedding_batch_size: int = Field(default=16, ge=1, le=256)
+
+
+class NormalizationSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_NORMALIZATION_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    similarity_threshold: float = Field(default=0.92, ge=0, le=1)
+    candidates: int = Field(default=3, ge=1, le=20)
+
+
+class ClusteringSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_CLUSTERING_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    enabled: bool = True
+    cron: str = "0 0 * * *"
+    max_iterations: int = Field(default=10, ge=1, le=100)
+    min_community_size: int = Field(default=2, ge=2, le=1000)
+    max_communities: int = Field(default=50, ge=1, le=1000)
+
+
+class IngestionSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    queue_name: str = "cowo.ingestion.v1"
+    queue_max_messages: int = Field(default=10000, ge=1)
+    pipeline_version: str = "analyst-v2"
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    retry_base_seconds: int = Field(default=30, ge=1)
+    lease_seconds: int = Field(default=120, ge=10)
+    heartbeat_seconds: int = Field(default=20, ge=1)
+    job_timeout_seconds: int = Field(default=1800, ge=1)
+    parse_timeout_seconds: int = Field(default=180, ge=1)
+    max_text_chars: int = Field(default=500000, ge=1000)
+    worker_concurrency: int = Field(default=2, ge=1, le=32)
+    cleanup_enabled: bool = True
+    cleanup_grace_hours: int = Field(default=24, ge=1)
+    cleanup_batch_size: int = Field(default=500, ge=1, le=10000)
+    cleanup_prefix: str = "originals/"
+
+    @model_validator(mode="after")
+    def validate_lease(self):
+        if self.heartbeat_seconds * 3 > self.lease_seconds:
+            raise ValueError("lease_seconds must be >= 3 * heartbeat_seconds")
+        return self
+
+
+class AppSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_APP_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    name: str = "CoWo Ingestion"
+    version: str = "0.1.0"
+    cors_origins: list[str] = Field(default=["http://localhost:3000"])
+    max_upload_size_mb: int = Field(default=50, ge=1)
+    max_batch_files: int = Field(default=10, ge=2, le=10)
+    allowed_extensions: list[str] = Field(default=["pdf", "docx", "md", "txt"])
+
+
+class LoggingSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="INGESTION_LOG_",
+        env_file=ENV_FILE,
+        extra="ignore",
+    )
+
+    level: str = "INFO"
+    max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    backup_count: int = Field(default=5, ge=1, le=100)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
+
+    app: AppSettings = Field(default_factory=AppSettings)
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    minio: MinioSettings = Field(default_factory=MinioSettings)
+    rabbit: RabbitSettings = Field(default_factory=RabbitSettings)
+    falkordb: FalkorSettings = Field(default_factory=FalkorSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
+    backend: BackendSettings = Field(default_factory=BackendSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
+    normalization: NormalizationSettings = Field(
+        default_factory=NormalizationSettings
+    )
+    clustering: ClusteringSettings = Field(default_factory=ClusteringSettings)
+    pipeline: IngestionSettings = Field(default_factory=IngestionSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    knowledge_url: str = "http://knowledge:8000"
+
+
+_settings: Settings | None = None
+
+
+def get_settings() -> Settings:
+    global _settings
+    if _settings is None:
+        _settings = Settings()
+    return _settings

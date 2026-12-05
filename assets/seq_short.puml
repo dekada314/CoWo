@@ -1,0 +1,58 @@
+@startuml
+title Загрузка документа и построение графа знаний
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 15
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Пользователь" as User
+boundary "React-интерфейс" as Frontend
+control "REST API" as API
+database "PostgreSQL" as PG
+collections "MinIO (S3)" as S3
+queue "RabbitMQ" as Rabbit
+control "Taskiq worker" as Worker
+participant "LLM API" as LLM
+database "FalkorDB" as Graph
+
+User -> Frontend: выбрать документ
+Frontend -> API: POST /ingestion/documents\nJWT + multipart/form-data
+activate API
+API -> API: проверить пользователя, тип и размер файла
+API -> S3: сохранить оригинал
+API -> PG: создать документ, версию и задание (QUEUED)
+API -> Rabbit: опубликовать ingestion(job_id)
+API --> Frontend: 202 Accepted + job_id
+deactivate API
+
+Rabbit -> Worker: доставить ingestion(job_id)
+activate Worker
+Worker -> PG: захватить задание (lease_token)
+Worker -> S3: прочитать оригинал
+Worker -> Worker: парсинг и разбиение текста
+Worker -> LLM: карточка знаний + embeddings
+LLM --> Worker: summary, домен, концепции, векторы
+Worker -> Graph: нормализация и запись домена, концепций и связей
+Worker -> PG: сохранить карточку и статус COMPLETED
+Worker -> Rabbit: подтвердить выполнение
+deactivate Worker
+
+loop пока обработка не завершена
+  Frontend -> API: GET /ingestion/jobs/{job_id}
+  API -> PG: получить status и stage
+  API --> Frontend: состояние обработки
+end
+
+Frontend -> API: GET /ingestion/jobs/{job_id}/card
+API -> PG: получить карточку знаний
+API --> Frontend: выжимка и ссылка на оригинал
+
+opt скачать исходный документ
+  Frontend -> API: GET /ingestion/jobs/{job_id}/original
+  API -> S3: прочитать объект
+  API --> Frontend: поток файла
+end
+@enduml

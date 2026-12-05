@@ -1,0 +1,57 @@
+@startuml asdf
+
+left to right direction
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontSize 18
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Пользователь" as User
+actor "Планировщик" as Scheduler
+actor "LLM-провайдер" as LLM
+
+rectangle "Система управления знаниями CoWo" {
+  usecase "Зарегистрироваться\nи войти" as UCAuth
+  usecase "Загрузить один\nили несколько документов" as UCUpload
+  usecase "Просмотреть состояние\nобработки" as UCStatus
+  usecase "Повторить неуспешную\nобработку" as UCRetry
+  usecase "Открыть карточку\nзнаний" as UCCard
+  usecase "Скачать оригинал\nдокумента" as UCDownload
+  usecase "Исследовать граф\nзнаний" as UCGraph
+  usecase "Задать вопрос\nпо документам" as UCAsk
+  usecase "Управлять историей\nдиалогов" as UCHistory
+  usecase "Удалить документ\nи связанные знания" as UCDelete
+
+  usecase "Извлечь текст\nиз документа" as UCParse
+  usecase "Сформировать карточку,\nдомен и концепции" as UCAnalyze
+  usecase "Нормализовать и связать\nконцепции" as UCProject
+  usecase "Построить ответ\nсо ссылками на источники" as UCAnswer
+  usecase "Обновить сообщества\nконцепций" as UCCluster
+  usecase "Очистить потерянные\nобъекты S3" as UCCleanup
+}
+
+User --> UCAuth
+User --> UCUpload
+User --> UCStatus
+User --> UCRetry
+User --> UCCard
+User --> UCDownload
+User --> UCGraph
+User --> UCAsk
+User --> UCHistory
+User --> UCDelete
+
+UCUpload ..> UCParse : <<include>>
+UCParse ..> UCAnalyze : <<include>>
+UCAsk ..> UCAnswer : <<include>>
+
+LLM --> UCAnalyze
+LLM --> UCAnswer
+LLM --> UCCluster
+Scheduler --> UCCluster
+Scheduler --> UCCleanup
+
+UCRetry ..> UCStatus : <<extend>>
+UCCard ..> UCDownload : <<extend>>
+@enduml

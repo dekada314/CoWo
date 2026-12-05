@@ -79,6 +79,8 @@ class MinioSettings(BaseSettings):
     secret_key: SecretStr
     bucket: str = "documents"
     secure: bool = False
+    presigned_proxy_prefix: str = "/s3"
+    presigned_ttl_seconds: int = Field(default=900, ge=60, le=3600)
 
     @computed_field
     @property
@@ -108,7 +110,9 @@ class RedisSettings(BaseSettings):
     @property
     def url(self) -> str:
         scheme = "rediss" if self.ssl else "redis"
-        password = (self.password.get_secret_value() if self.password else None) or None
+        password = (
+            self.password.get_secret_value() if self.password else None
+        ) or None
         return str(
             RedisDsn.build(
                 scheme=scheme,
@@ -142,7 +146,9 @@ class FalkorDBSettings(BaseSettings):
     @computed_field
     @property
     def url(self) -> str:
-        password = (self.password.get_secret_value() if self.password else None) or None
+        password = (
+            self.password.get_secret_value() if self.password else None
+        ) or None
         return str(
             RedisDsn.build(
                 scheme="redis",
@@ -196,7 +202,9 @@ class LLMSettings(BaseSettings):
     )
 
     base_url: str = "http://localhost:11434/v1"
+    ollama_base_url: str = "http://host.docker.internal:11434/v1"
     api_key: SecretStr | None = None
+    credential_key: SecretStr | None = None
     model_analyst: str = "llama3.2:3b"
     model_responder: str = "llama3.2:3b"
     reasoning_effort: str = "none"
@@ -210,6 +218,8 @@ class LLMSettings(BaseSettings):
     input_chars: int = Field(default=12000, ge=6000, le=100000)
     max_calls_per_document: int = Field(default=128, ge=1, le=1024)
     model_embedding: str = "qwen3-embedding:0.6b"
+    embedding_base_url: str | None = None
+    embedding_api_key: SecretStr | None = None
     embedding_batch_size: int = Field(default=16, ge=1, le=256)
     embedding_dimensions: int | None = Field(default=1024, ge=1)
 
@@ -222,13 +232,7 @@ class RetrievalSettings(BaseSettings):
         extra="ignore",
     )
 
-    entry_top_k: int = Field(default=5, ge=1, le=50)
-    min_entry_similarity: float = Field(default=0.5, ge=0, le=1)
-    max_hops: int = Field(default=2, ge=1, le=3)
-    beam_width: int = Field(default=20, ge=1, le=200)
-    neighbors_per_concept: int = Field(default=8, ge=1, le=50)
     max_cards: int = Field(default=8, ge=1, le=50)
-    path_decay: float = Field(default=0.7, gt=0, le=1)
 
 
 class NormalizationSettings(BaseSettings):
@@ -295,28 +299,11 @@ class AuthSettings(BaseSettings):
     )
 
     secret_key: SecretStr = Field(min_length=32)
-    algorithm: str = "HS256"
     issuer: str = "cowo"
     audience: str = "cowo-api"
-    access_ttl_minutes: int = Field(default=5, ge=1, le=1440)
-    refresh_ttl_days: int = Field(default=30, ge=1, le=365)
     clock_skew_seconds: int = Field(default=5, ge=0, le=300)
-    refresh_cookie_name: str = "cowo_refresh"
-    refresh_cookie_path: str = "/api/v1/auth"
-    cookie_secure: bool = False
-    cookie_samesite: str = "strict"
-    cookie_domain: str | None = None
-    redis_prefix: str = "auth:refresh:"
-
-    @model_validator(mode="after")
-    def validate_auth(self):
-        if self.algorithm != "HS256":
-            raise ValueError("only HS256 is supported")
-        if self.cookie_samesite not in {"lax", "strict", "none"}:
-            raise ValueError("cookie_samesite must be lax, strict or none")
-        if self.cookie_samesite == "none" and not self.cookie_secure:
-            raise ValueError("cookie_secure is required for SameSite=None")
-        return self
+    jwks_url: str = "http://auth:8000/.well-known/jwks.json"
+    jwks_cache_seconds: int = Field(default=300, ge=5, le=86400)
 
 
 class LoggingSettings(BaseSettings):
@@ -373,10 +360,15 @@ class Settings(BaseSettings):
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
-    normalization: NormalizationSettings = Field(default_factory=NormalizationSettings)
+    normalization: NormalizationSettings = Field(
+        default_factory=NormalizationSettings
+    )
     clustering: ClusteringSettings = Field(default_factory=ClusteringSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    internal_service_token: SecretStr | None = None
+    ingestion_service_url: str = "http://ingestion-api:8000"
+    knowledge_service_url: str = "http://knowledge:8000"
 
 
 _settings: Settings | None = None

@@ -1,0 +1,52 @@
+name: auth
+on:
+  pull_request:
+    paths:
+      - 'auth/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'backend/src/infrastructure/security/jwks.py'
+      - 'backend/src/presentation/api/dependencies/auth.py'
+      - 'backend/migrations/versions/78ac6fb203d1_auth_service_boundary.py'
+      - 'backend/tests/test_smoke.py'
+      - 'ingestion/src/ingestion_service/infrastructure/security/jwks.py'
+      - 'ingestion/src/ingestion_service/application/auth.py'
+      - 'nginx.conf'
+      - 'docker-compose.yaml'
+      - '.github/workflows/auth.yml'
+  push:
+    paths:
+      - 'auth/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'backend/src/infrastructure/security/jwks.py'
+      - 'backend/src/presentation/api/dependencies/auth.py'
+      - 'backend/migrations/versions/78ac6fb203d1_auth_service_boundary.py'
+      - 'backend/tests/test_smoke.py'
+      - 'ingestion/src/ingestion_service/infrastructure/security/jwks.py'
+      - 'ingestion/src/ingestion_service/application/auth.py'
+      - 'nginx.conf'
+      - 'docker-compose.yaml'
+      - '.github/workflows/auth.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      - run: docker build -t cowo-auth .
+  consumers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run pytest -q backend/tests/test_smoke.py -k 'jwks or authentication'

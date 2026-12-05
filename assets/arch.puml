@@ -1,0 +1,40 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam rectangle {
+  BackgroundColor White
+  BorderColor Black
+}
+skinparam package {
+  BackgroundColor White
+  BorderColor Black
+}
+
+title Структура программной реализации (Clean Architecture)
+
+package "Frameworks & Drivers" as Frameworks {
+  rectangle "React-клиент\nREST API" as UI
+  rectangle "PostgreSQL | FalkorDB | MinIO\nRabbitMQ | Redis | OpenAI API" as Infra
+}
+
+package "Interface Adapters" as Adapters {
+  rectangle "Controllers\nPresenters" as Controllers
+  rectangle "Gateways\n(репозитории, клиенты LLM, очереди)" as Gateways
+}
+
+package "Application (Use Cases)" as Application {
+  rectangle "IngestionRunner\nGraphProjector\nRetrievalService\nKnowledgeGraphService\nDocumentDeletionService" as Services
+}
+
+package "Domain (Entities)" as Domain {
+  rectangle "Задание\nКарточка знания\nДокумент\nКонцепция\nСостояние обработки" as Entities
+}
+
+' Зависимости — только внутрь
+UI --> Controllers
+Controllers --> Services
+Gateways --> Services
+Infra ..|> Gateways : реализует
+Services --> Entities
+
+@enduml

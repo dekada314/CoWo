@@ -1,0 +1,51 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor White
+  BorderColor Black
+}
+skinparam ArrowColor #555555
+
+title Компонентная архитектура решателя задач
+
+' ---------- Клиентский контур ----------
+rectangle "Клиентский контур" as Client {
+  [React-интерфейс] as UI
+  [REST API] as API
+  [Аутентификация] as Auth
+  UI --> API
+  API --> Auth
+}
+
+' ---------- Синхронные сервисы ----------
+rectangle "Синхронные сервисы\n(граф, карточки,\nоригиналы и ответы)" as Sync
+
+' ---------- Фоновый контур ----------
+rectangle "Фоновый контур" as Background {
+  [Dispatcher] as Disp
+  [RabbitMQ] as MQ
+  [Worker] as Worker
+  [Scheduler] as Sched
+  Sched --> Disp
+  Disp --> MQ
+  MQ --> Worker
+}
+
+' ---------- Данные и внешние сервисы ----------
+rectangle "Данные и внешние сервисы" as Data {
+  database "PostgreSQL" as PG
+  database "FalkorDB" as Falkor
+  cloud "MinIO" as MinIO
+  database "Redis" as Redis
+  cloud "LLM API" as LLM
+}
+
+' ---------- Связи между контурами ----------
+Client --> Sync
+Client --> Background
+Sync --> Data
+Background --> Data
+Worker ..> LLM : запросы
+
+@enduml

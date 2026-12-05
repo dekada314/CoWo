@@ -1,0 +1,32 @@
+name: backend
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'knowledge/**'
+      - 'ingestion/**'
+      - 'auth/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/backend.yml'
+  push:
+    paths:
+      - 'backend/**'
+      - 'knowledge/**'
+      - 'ingestion/**'
+      - 'auth/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check backend
+      - run: uv run ruff format --check backend
+      - run: uv run pytest -q backend/tests
+      - run: docker build -t cowo-backend backend

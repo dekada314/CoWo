@@ -7,8 +7,8 @@ from src.domain.entities.chat_session import ChatSession
 from src.infrastructure.database.mappers.chat_session_mapper import (
     ChatSessionMapper,
 )
-from src.infrastructure.database.models.chat_session import ChatSessionORM
 from src.infrastructure.database.models.chat_message import ChatMessageORM
+from src.infrastructure.database.models.chat_session import ChatSessionORM
 
 
 class ChatSessionRepository:
@@ -36,7 +36,9 @@ class ChatSessionRepository:
         orms = (await self._session.execute(stmt)).scalars().all()
         return [ChatSessionMapper.to_domain(orm) for orm in orms]
 
-    async def delete(self, session_id: UUID, user_id: UUID | None = None) -> bool:
+    async def delete(
+        self, session_id: UUID, user_id: UUID | None = None
+    ) -> bool:
         stmt = delete(ChatSessionORM).where(ChatSessionORM.id == session_id)
         if user_id is not None:
             stmt = stmt.where(ChatSessionORM.user_id == user_id)

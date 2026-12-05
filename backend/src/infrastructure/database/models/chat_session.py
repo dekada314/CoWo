@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import ForeignKey, Index, String
+from sqlalchemy import Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.models.base import Base
@@ -9,9 +9,7 @@ from src.infrastructure.database.models.base import Base
 class ChatSessionORM(Base):
     __tablename__ = "chat_sessions"
 
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
+    user_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     title: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     __table_args__ = (

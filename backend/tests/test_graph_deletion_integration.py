@@ -4,8 +4,7 @@ from uuid import uuid4
 
 import pytest
 from falkordb.asyncio import FalkorDB
-
-from src.application.services.graph_storages.falkor_storage import FalkorDBStorage
+from knowledge_service.infrastructure.storages.falkor import FalkorDBStorage
 
 pytestmark = [
     pytest.mark.integration,

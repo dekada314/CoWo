@@ -3,12 +3,12 @@ from collections.abc import AsyncIterable
 import httpx
 from dishka import Provider, Scope, provide
 
-from src.application.interfaces.storages.graph_storage import GraphStorage
+from src.application.graph.ports import GraphStorage
+from src.application.knowledge.ports import KnowledgeStore
+from src.application.llm.service import LLMProfileService
 from src.application.retrieval.service import RetrievalService
 from src.core.settings import Settings
-from src.infrastructure.database.repositories.ingestion_store import IngestionStore
-from src.infrastructure.llm.embeddings import OpenAIEmbeddingClient
-from src.infrastructure.llm.responder import ResponderAgent
+from src.infrastructure.llm.user_factory import UserRetrievalModelFactory
 
 
 class RetrievalProvider(Provider):
@@ -28,29 +28,27 @@ class RetrievalProvider(Provider):
             yield client
 
     @provide(scope=Scope.APP)
-    def embeddings(self, client: httpx.AsyncClient) -> OpenAIEmbeddingClient:
-        return OpenAIEmbeddingClient(
+    def user_models(
+        self,
+        client: httpx.AsyncClient,
+        profiles: LLMProfileService,
+    ) -> UserRetrievalModelFactory:
+        return UserRetrievalModelFactory(
             client,
-            self.settings.llm,
-            self.settings.falkordb.embedding_dim,
+            profiles,
+            self.settings,
         )
-
-    @provide(scope=Scope.APP)
-    def responder(self, client: httpx.AsyncClient) -> ResponderAgent:
-        return ResponderAgent(client, self.settings.llm)
 
     @provide(scope=Scope.APP)
     def retrieval(
         self,
         graph: GraphStorage,
-        store: IngestionStore,
-        embeddings: OpenAIEmbeddingClient,
-        responder: ResponderAgent,
+        store: KnowledgeStore,
+        models: UserRetrievalModelFactory,
     ) -> RetrievalService:
         return RetrievalService(
             graph,
             store,
-            embeddings,
-            responder,
+            models,
             self.settings.retrieval,
         )

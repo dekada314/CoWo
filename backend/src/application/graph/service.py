@@ -11,16 +11,16 @@ from src.application.graph.contracts import (
     GraphUnavailable,
     KnowledgeGraphView,
 )
-from src.application.ingestion.contracts import KnowledgeCardView
-from src.application.interfaces.storages.graph_storage import GraphStorage
+from src.application.graph.ports import GraphStorage
+from src.application.knowledge.ports import KnowledgeStore
+from src.contracts.ingestion import KnowledgeCardView
 from src.domain.exceptions import GraphStorageError
-from src.infrastructure.database.repositories.ingestion_store import IngestionStore
 
 logger = structlog.get_logger(__name__)
 
 
 class KnowledgeGraphService:
-    def __init__(self, graph: GraphStorage, store: IngestionStore):
+    def __init__(self, graph: GraphStorage, store: KnowledgeStore):
         self.graph = graph
         self.store = store
 
@@ -43,7 +43,7 @@ class KnowledgeGraphService:
 
     async def overview(self, user_id: UUID) -> KnowledgeGraphView:
         try:
-            raw = await self.graph.get_visual_graph()
+            raw = await self.graph.get_visual_graph(user_id)
             job_ids = {
                 UUID(card_id)
                 for concept in raw["concepts"]
@@ -109,7 +109,8 @@ class KnowledgeGraphService:
                 weight=max(0.0, float(edge["weight"] or 0)),
             )
             for edge in raw["edges"]
-            if edge["source_id"] in concept_ids and edge["target_id"] in concept_ids
+            if edge["source_id"] in concept_ids
+            and edge["target_id"] in concept_ids
         ]
         logger.info(
             "graph_overview_loaded",
@@ -131,7 +132,9 @@ class KnowledgeGraphService:
         user_id: UUID,
     ) -> list[KnowledgeCardView]:
         try:
-            raw_ids = await self.graph.get_card_ids_for_concept(concept_id)
+            raw_ids = await self.graph.get_card_ids_for_concept(
+                concept_id, user_id
+            )
             if raw_ids is None:
                 raise GraphConceptNotFound("concept_not_found")
             job_ids = [UUID(value) for value in raw_ids if self._is_uuid(value)]
@@ -151,6 +154,6 @@ class KnowledgeGraphService:
     def _is_uuid(value: str) -> bool:
         try:
             UUID(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
         return True
