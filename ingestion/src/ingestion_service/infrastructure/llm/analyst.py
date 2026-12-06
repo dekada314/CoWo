@@ -2,6 +2,7 @@ import asyncio
 import json
 from time import perf_counter
 from typing import Annotated, TypeVar
+from urllib.parse import urlsplit
 
 import httpx
 import structlog
@@ -86,6 +87,16 @@ class AnalystAgent:
                 },
             ],
         }
+        if urlsplit(self.config.base_url).hostname == (
+            "generativelanguage.googleapis.com"
+        ):
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema.__name__,
+                    "schema": schema.model_json_schema(),
+                },
+            }
         if self.config.reasoning_effort != "none":
             payload["reasoning_effort"] = self.config.reasoning_effort
         if self.config.seed is not None:

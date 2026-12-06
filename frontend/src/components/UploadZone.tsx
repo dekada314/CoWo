@@ -1,5 +1,5 @@
 import { ChangeEvent, DragEvent, useRef, useState } from "react";
-import { FileText, LoaderCircle, Plus, UploadCloud, X } from "lucide-react";
+import { FileText, LoaderCircle, UploadCloud, X } from "lucide-react";
 
 type Props = {
   loading: boolean;
@@ -77,11 +77,11 @@ export function UploadZone({ loading, onUpload }: Props) {
         />
         <span className="drop-icon"><UploadCloud size={25} /></span>
         <div>
-          <strong>Перетащите файлы сюда</strong>
-          <p>PDF, DOCX, Markdown или TXT</p>
+          <strong>Перетащите документы</strong>
+          <p>PDF, DOCX, TXT, MD</p>
         </div>
         <button className="button button--secondary" onClick={() => inputRef.current?.click()}>
-          <Plus size={17} /> Выбрать
+          Выбрать файлы
         </button>
       </div>
       {files.length > 0 && (

@@ -3,16 +3,17 @@ import { FileText, LoaderCircle, Maximize2, Minus, Network, Plus, Search, X } fr
 import { api, humanizeError } from "../lib/api";
 import { createLayout, relaxLayout, type GraphLayout } from "../lib/graphLayout";
 import type { KnowledgeCard, KnowledgeGraph } from "../types";
+import type { Preferences } from "../lib/preferences";
 
-type Props = { onOpenCard: (card: KnowledgeCard) => void };
-export function GraphExplorer({ onOpenCard }: Props) {
+type Props = { onOpenCard: (card: KnowledgeCard) => void; preferences: Preferences; revision: string; processing: boolean };
+export function GraphExplorer({ onOpenCard, preferences, revision, processing }: Props) {
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
   const [layout, setLayout] = useState<GraphLayout | null>(null);
   const [error, setError] = useState("");
+  const [hasDocuments, setHasDocuments] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [labels, setLabels] = useState(false);
   const [cards, setCards] = useState<Record<string, KnowledgeCard[]>>({});
   const [pending, setPending] = useState<Set<string>>(new Set());
   const requests = useRef(new Set<string>());
@@ -22,10 +23,21 @@ export function GraphExplorer({ onOpenCard }: Props) {
 
   useEffect(() => {
     let alive = true;
-    api.getGraph().then((data) => { if (alive) setGraph(data); })
-      .catch((reason) => { if (alive) setError(humanizeError(reason)); });
+    const refresh = () => api.getGraph().then((data) => {
+      if (alive) { setGraph((old) => JSON.stringify(old) === JSON.stringify(data) ? old : data); setError(""); }
+    }).catch((reason) => { if (alive) setError(humanizeError(reason)); });
+    void refresh();
+    const timer = processing ? window.setInterval(() => void refresh(), 5000) : undefined;
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [revision, processing]);
+  useEffect(() => {
+    if (!graph || graph.concepts.length || graph.domains.length) return;
+    let alive = true;
+    api.listDocuments().then((documents) => {
+      if (alive) setHasDocuments(documents.some((document) => document.status === "completed"));
+    }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [graph]);
   useEffect(() => {
     if (!graph) return;
     const next = createLayout(graph);
@@ -44,7 +56,7 @@ export function GraphExplorer({ onOpenCard }: Props) {
     const xs = layout.nodes.map((n) => n.x), ys = layout.nodes.map((n) => n.y);
     const left = Math.min(...xs) - 70, right = Math.max(...xs) + 70;
     const top = Math.min(...ys) - 70, bottom = Math.max(...ys) + 70;
-    const scale = Math.max(0.05, Math.min(1.5, (width - 40) / (right - left), (height - 100) / (bottom - top)));
+    const scale = Math.max(0.05, Math.min(2, (width * (width < 700 ? .9 : .65)) / (right - left), (height * 0.8) / (bottom - top)));
     setView({ scale, x: width / 2 - (left + right) / 2 * scale, y: height / 2 - (top + bottom) / 2 * scale });
   }, [layout]);
   const fitRef = useRef(fit);
@@ -108,7 +120,7 @@ export function GraphExplorer({ onOpenCard }: Props) {
   }
   if (error && !graph) return <div className="graph-state inline-alert">{error}</div>;
   if (!layout || !graph) return <div className="graph-state"><LoaderCircle className="spin" size={24} /> Раскладываем граф знаний</div>;
-  if (!layout.nodes.length) return <div className="graph-state graph-state--empty"><Network size={25} /><h2>Граф пока пуст</h2><p>Загрузите первый документ, чтобы появились связи.</p></div>;
+  if (!layout.nodes.length) return <div className="graph-state graph-state--empty"><Network size={25} /><h2>Граф пока пуст</h2><p>{hasDocuments ? "Обработанные документы есть, но их граф ещё не построен. Для восстановления потребуется повторная индексация." : "Загрузите и обработайте документ, чтобы появились связи."}</p></div>;
   return (
     <section className="graph-view">
       <header className="graph-heading">
@@ -119,7 +131,6 @@ export function GraphExplorer({ onOpenCard }: Props) {
       <div ref={canvas} className="graph-canvas graph-canvas--network">
         <div className="graph-toolbar">
           <label className="graph-search"><Search size={16} /><input aria-label="Найти узел" placeholder="Найти узел…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-          <label className="graph-label-toggle"><input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} /> Подписи</label>
           {normalizedQuery && <small role="status">Найдено: {layout.nodes.filter((n) => matches(n.name)).length}</small>}
         </div>
         <div className="graph-controls">
@@ -159,13 +170,15 @@ export function GraphExplorer({ onOpenCard }: Props) {
             {layout.links.map((edge, i) => {
               const a = positions.get(edge.source)!, b = positions.get(edge.target)!;
               const highlighted = edge.source === focus || edge.target === focus;
-              return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"network-edge" + (edge.domain ? " network-edge--domain" : "") + (highlighted ? " is-active" : focus ? " is-muted" : "")} />;
+              const path = `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+              const duration = Math.max(.2, Math.hypot(b.x - a.x, b.y - a.y) * view.scale / 72);
+              return <g key={i}><path d={path} className={"network-edge" + (edge.domain ? " network-edge--domain" : "") + (highlighted ? " is-active" : focus ? " is-muted" : "")} />{preferences.animateSignals && highlighted && <circle className="graph-impulse" r={1.1 / view.scale}><animateMotion dur={`${duration}s`} repeatCount="indefinite" path={path} /></circle>}</g>;
             })}
             {layout.nodes.map((node) => {
               const highlighted = neighbors.has(node.id);
               const muted = (Boolean(focus) && !highlighted) || (Boolean(normalizedQuery) && !matches(node.name));
-              const showLabel = labels || highlighted || (Boolean(normalizedQuery) && matches(node.name)) || (layout.nodes.length < 40 && view.scale >= 0.7) || view.scale > 1.8;
-              const radius = node.kind === "domain" ? 6 : Math.min(7, 3.5 + Math.log2(node.count + 1) * 0.6);
+              const showLabel = preferences.graphLabels || highlighted || (Boolean(normalizedQuery) && matches(node.name)) || node.kind === "domain" || view.scale > 1.8;
+              const radius = (node.kind === "domain" ? 6 : Math.min(4, 2.4 + Math.log2(node.count + 1) * 0.5)) / view.scale;
               return <g key={node.id} data-node={node.id} transform={"translate(" + node.x + "," + node.y + ")"} tabIndex={0} role="button" aria-label={node.name + (node.kind === "domain" ? ", домен" : ", карточек: " + node.count)} aria-pressed={selected === node.id}
                 className={"network-node network-node--" + node.kind + (muted ? " is-muted" : "") + (node.id === focus ? " is-active" : "")}
                 onPointerEnter={() => { if (!drag.current) setHovered(node.id); }} onPointerLeave={() => setHovered(null)}
@@ -174,7 +187,7 @@ export function GraphExplorer({ onOpenCard }: Props) {
                 <title>{node.name + ": " + node.summary}</title>
                 <circle className="network-hit" r={Math.max(12, 12 / view.scale)} />
                 <circle className="network-dot" r={radius} />
-                {showLabel && <text y={radius + 14} textAnchor="middle">{node.name.length > 32 ? node.name.slice(0, 31) + "…" : node.name}</text>}
+                {showLabel && <text y={radius + 16 / view.scale} style={{ fontSize: 12 / view.scale }} textAnchor="middle">{node.name.length > 32 ? node.name.slice(0, 31) + "…" : node.name}</text>}
               </g>;
             })}
           </g>
@@ -188,7 +201,7 @@ export function GraphExplorer({ onOpenCard }: Props) {
             {!pending.has(active.id) && !cards[active.id] && <button onClick={() => void selectNode(active.id)}>Повторить загрузку</button>}
           </div>}
         </aside>}
-        <div className="graph-hint">Колесо — масштаб · Перетаскивание — узел или карта · {Math.round(view.scale * 100)}%</div>
+        <div className="graph-hint">{layout.nodes.length} узлов · {layout.links.length} связей · выберите узел, чтобы изучить связи</div>
       </div>
     </section>
   );

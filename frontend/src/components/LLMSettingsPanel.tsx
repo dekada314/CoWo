@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { KeyRound, LoaderCircle, RotateCcw, Save, Server } from "lucide-react";
 import { api, humanizeError } from "../lib/api";
 import type { LLMProvider, LLMSettings } from "../types";
+import type { Preferences } from "../lib/preferences";
 
 const providerNames: Record<LLMProvider, string> = {
   system: "Системные настройки",
@@ -11,7 +12,7 @@ const providerNames: Record<LLMProvider, string> = {
   custom: "OpenAI-совместимый API",
 };
 
-export function LLMSettingsPanel() {
+export function LLMSettingsPanel({ preferences, onPreferencesChange }: { preferences: Preferences; onPreferencesChange: (value: Preferences) => void }) {
   const [settings, setSettings] = useState<LLMSettings | null>(null);
   const [provider, setProvider] = useState<LLMProvider>("system");
   const [baseUrl, setBaseUrl] = useState("");
@@ -97,13 +98,22 @@ export function LLMSettingsPanel() {
     <div className="settings-view">
       <header className="page-heading">
         <div>
-          <p className="eyebrow">Модели</p>
-          <h1>LLM-провайдер</h1>
-          <p>Подключите собственный API или локальную Ollama. Ключи хранятся в зашифрованном виде.</p>
+          <p className="eyebrow">Параметры приложения</p>
+          <h1>Настройки</h1>
+          <p>Интерфейс, модели и подключение к вашей базе знаний.</p>
         </div>
       </header>
 
       {message && <div className={`settings-message settings-message--${message.kind}`}>{message.text}</div>}
+
+      <section className="settings-card interface-settings">
+        <div className="settings-card-heading"><div><h2>Интерфейс</h2><p>Эти параметры сохраняются в текущем браузере.</p></div></div>
+        {([
+          ["animateSignals", "Анимация сигналов", "Движение импульсов между нейронами. Учитывает системное уменьшение движения."],
+          ["graphLabels", "Подписи всех узлов", "Показывать названия концепций без наведения."],
+          ["enterToSend", "Отправка по Enter", "Shift + Enter — новая строка. Если выключено, Enter добавляет строку."],
+        ] as const).map(([key, title, description]) => <label className="preference-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" role="switch" checked={preferences[key]} onChange={(event) => onPreferencesChange({ ...preferences, [key]: event.target.checked })} /></label>)}
+      </section>
 
       <section className="settings-card">
         <div className="settings-card-heading">
@@ -113,7 +123,7 @@ export function LLMSettingsPanel() {
         <label>
           <span>Провайдер</span>
           <select value={provider} onChange={(event) => selectProvider(event.target.value as LLMProvider)}>
-            {settings?.provider === "system" && <option value="system">Системные настройки (.env)</option>}
+            {settings?.provider === "system" && <option value="system">Системные настройки</option>}
             <option value="openai">OpenAI</option>
             <option value="gemini">Google Gemini</option>
             <option value="ollama">Локальная Ollama</option>

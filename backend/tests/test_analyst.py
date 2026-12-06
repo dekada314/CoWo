@@ -129,6 +129,36 @@ def test_invalid_card_is_rejected():
     asyncio.run(scenario())
 
 
+def test_gemini_receives_structured_response_schema():
+    async def scenario():
+        seen = []
+
+        def handle(request):
+            seen.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": json.dumps(CARD)}}]},
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle)
+        ) as client:
+            config = LLMSettings(
+                _env_file=None,
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+                model_analyst="gemini",
+            )
+            await AnalystAgent(client, config).analyze(["test"])
+        response_format = seen[0]["response_format"]
+        assert response_format["type"] == "json_schema"
+        assert (
+            response_format["json_schema"]["schema"]
+            == KnowledgeCard.model_json_schema()
+        )
+
+    asyncio.run(scenario())
+
+
 def test_analysis_budget_rejects_oversized_document_before_llm_calls():
     async def scenario():
         async with httpx.AsyncClient(

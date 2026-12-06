@@ -8,13 +8,20 @@ export type Link = { source: string; target: string; domain: boolean };
 export type GraphLayout = { nodes: GraphNode[]; links: Link[] };
 
 export function createLayout(graph: KnowledgeGraph): GraphLayout {
-  const nodes: GraphNode[] = [
-    ...graph.domains.map((d) => ({ ...d, kind: "domain" as const, count: 0 })),
-    ...graph.concepts.map((c) => ({ ...c, kind: "concept" as const, count: c.card_count })),
-  ].map((node, i) => {
-    const angle = i * 2.399963229728653, radius = 36 * Math.sqrt(i + 1);
-    return { ...node, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  const domains = graph.domains.map((domain, i) => {
+    const angle = i * Math.PI * 2 / Math.max(1, graph.domains.length) - Math.PI / 2;
+    const radius = graph.domains.length > 1 ? 95 * Math.sqrt(graph.domains.length) : 0;
+    return { ...domain, kind: "domain" as const, count: 0, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
   });
+  const nodes: GraphNode[] = [...domains];
+  for (const domain of domains) {
+    const concepts = graph.concepts.filter((concept) => concept.domain_id === domain.id);
+    concepts.forEach((concept, i) => {
+      const angle = i * 2.399963229728653;
+      const radius = 70 + 18 * Math.sqrt(i);
+      nodes.push({ ...concept, kind: "concept", count: concept.card_count, x: domain.x + Math.cos(angle) * radius, y: domain.y + Math.sin(angle) * radius });
+    });
+  }
   const ids = new Set(nodes.map((n) => n.id));
   const links = [
     ...graph.edges.map((e) => ({ source: e.source_id, target: e.target_id, domain: false })),
@@ -23,7 +30,6 @@ export function createLayout(graph: KnowledgeGraph): GraphLayout {
   return { nodes, links };
 }
 
-// Spatial buckets bound repulsion work; run in animation-frame batches.
 export function relaxLayout(layout: GraphLayout, cooling: number) {
   const cells = new Map<string, GraphNode[]>();
   const forces = new Map(layout.nodes.map((n) => [n.id, { x: -n.x * 0.001, y: -n.y * 0.001 }]));

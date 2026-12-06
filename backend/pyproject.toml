@@ -16,6 +16,7 @@ dependencies = [
     "redis>=8.1.0",
     "sqlalchemy[asyncio]>=2.1.5",
     "structlog>=26.1.0",
+    "types-aiobotocore-s3>=3.9.2",
     "uvicorn>=0.54.0",
 ]
 

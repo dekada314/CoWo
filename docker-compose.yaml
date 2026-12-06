@@ -245,6 +245,9 @@ services:
     image: falkordb/falkordb:latest
     container_name: falkor
     restart: unless-stopped
+    environment:
+      FALKORDB_DATA_PATH: /data
+      REDIS_ARGS: --appendonly yes --appendfsync everysec
     ports:
       - "127.0.0.1:${FALKORDB_PUBLIC_PORT:-6380}:6379"
     volumes:
