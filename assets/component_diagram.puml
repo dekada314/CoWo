@@ -1,0 +1,82 @@
+@startuml components
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontSize 18
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Пользователь" as User
+
+package "Клиентская подсистема\n(React, Vite, Nginx)" as Client {
+  component "AuthScreen" as Auth #D6E4F5
+  component "UploadZone" as Upload #D6E4F5
+  component "JobsTable" as Jobs #D6E4F5
+  component "CardModal" as Card #D6E4F5
+  component "GraphExplorer" as GraphUI #D6E4F5
+  component "AskPanel" as Ask #D6E4F5
+  component "API-клиент (api.ts)\nJWT, FormData,\nобработка ошибок" as ApiClient #D6E4F5
+}
+
+package "REST API (FastAPI, HTTPS)" as Api {
+  component "auth" as RAuth
+  component "ingestion" as RIng
+  component "graph" as RGraph
+  component "retrieval" as RRet
+}
+
+package "Агентное ядро" as Core {
+  component "Оркестратор\n(Taskiq, LangGraph)" as Orch
+  component "Агент-аналитик" as Analyst #D6E4F5
+  component "Агент-ответчик\n(RetrievalService,\nResponderAgent)" as Responder #D6E4F5
+  component "Клиент\nэмбеддингов" as Emb #D6E4F5
+  component "Нормализатор" as Norm
+  component "Связыватель" as Link
+  component "Кластеризатор" as Comm
+}
+
+cloud "LLM\n(Ollama)" as LLM
+queue "RabbitMQ" as MQ
+database "Redis" as Redis
+database "MinIO" as S3
+database "PostgreSQL" as PG
+database "FalkorDB" as FDB
+
+User --> Client
+
+Auth --> ApiClient
+Upload --> ApiClient
+Jobs --> ApiClient
+Card --> ApiClient
+GraphUI --> ApiClient
+Ask --> ApiClient
+
+ApiClient --> RAuth
+ApiClient --> RIng
+ApiClient --> RGraph
+ApiClient --> RRet
+
+RAuth --> Redis
+RIng --> MQ
+RIng --> S3
+RIng --> PG
+RGraph --> FDB
+RGraph --> PG
+RRet --> Responder
+
+MQ --> Orch
+Orch --> Analyst
+Orch --> Norm
+Norm --> Link
+Norm --> Emb
+Responder --> Emb
+
+Analyst --> LLM
+Responder --> LLM
+Emb --> LLM
+Responder --> FDB
+Responder --> PG
+Link --> FDB
+Comm --> FDB
+
+@enduml

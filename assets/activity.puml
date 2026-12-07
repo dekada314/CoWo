@@ -1,0 +1,32 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam ActivityBackgroundColor White
+skinparam ActivityBorderColor Black
+skinparam PartitionBorderColor Black
+
+title Поток обработки загруженного файла
+
+|Клиент|
+start
+:Пользователь загружает файл через API;
+
+|Хранилище / БД|
+:MinIO: оригинал;
+:PostgreSQL: документ, версия\nи queued-задание;
+
+|Фоновый контур|
+:Dispatcher -> RabbitMQ\n-> Taskiq worker;
+
+|Обработка|
+:парсинг;
+:аналитик;
+:нормализация;
+:связывание;
+
+|Хранилище / БД|
+:FalkorDB: домены и концепции;
+:PostgreSQL: карточка\nи completed;
+stop
+
+@enduml

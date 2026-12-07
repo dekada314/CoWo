@@ -1,0 +1,30 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam state {
+  BackgroundColor White
+  BorderColor Black
+}
+
+title Состояния фонового задания обработки документа
+
+[*] --> queued : запись создана
+
+queued : запись создана и ожидает публикации
+
+queued --> running : worker получил lease
+
+running : worker получил lease\nи выполняет конвейер
+
+running --> completed : карточка сохранена
+running --> queued : временная ошибка
+running --> failed : попытки исчерпаны
+
+completed : карточка сохранена
+queued : запись создана\nи ожидает публикации
+failed : попытки исчерпаны
+
+completed --> [*]
+failed --> [*]
+
+@enduml

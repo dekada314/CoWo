@@ -1,0 +1,45 @@
+.auth-layout.neural-auth {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 88px 5.5vw;
+  overflow: hidden;
+  color: #e1e5e9;
+  background: #080c0f;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.neural-auth .auth-neural-scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.neural-auth .auth-wordmark { position: absolute; left: 32px; top: 28px; display: flex; gap: 14px; align-items: center; font-size: 17px; font-weight: 600; }
+.neural-auth .auth-panel { width: 29%; min-width: 350px; padding: 0; }
+.neural-auth .auth-card { width: 100%; max-width: 420px; padding: 34px 32px; border: 1px solid #21262c; border-radius: 18px; background: rgba(9, 13, 16, .96); }
+.neural-auth .auth-heading h2 { margin: 0 0 8px; font-family: inherit; font-weight: 550; font-size: 24px; line-height: 1.25; letter-spacing: -.6px; }
+.neural-auth .auth-heading > p { margin: 0; color: #858c95; font-size: 14px; line-height: 1.5; }
+.neural-auth .auth-switch { margin: 26px 0; padding: 4px; border-color: #20262d; border-radius: 10px; background: transparent; }
+.neural-auth .auth-switch button { min-height: 36px; font-size: 14px; font-weight: 400; border: 1px solid transparent; color: #858c95; border-radius: 6px; }
+.neural-auth .auth-switch button.is-active { color: #e1e5e9; background: #10151a; border-color: #232930; box-shadow: none; }
+.neural-auth .auth-form { gap: 18px; }
+.neural-auth .auth-form label { gap: 8px; }
+.neural-auth .auth-form label > span { color: #858c95; font-size: 13px; font-weight: 400; }
+.neural-auth .auth-form input { height: 47px; border: 1px solid #242a31; border-radius: 9px; color: #e1e5e9; background: #080c10; font-family: inherit; font-size: 15px; }
+.neural-auth .auth-form input::placeholder { color: #555d65; }
+.neural-auth .auth-form input:focus { outline: none; border-color: #8397a9; box-shadow: 0 0 0 2px #adcbe810; }
+.neural-auth .auth-form input[aria-invalid="true"] { border-color: #c67676; }
+.neural-auth .auth-password-field { position: relative; }
+.neural-auth .auth-password-field input { padding-right: 44px; }
+.neural-auth .auth-password-toggle { position: absolute; top: 0; right: 4px; width: 38px; height: 47px; display: grid; place-items: center; border: 0; background: transparent; color: #858c95; cursor: pointer; }
+.neural-auth .auth-password-meter { display: flex; gap: 5px; margin-top: -10px; }
+.neural-auth .auth-password-meter i { height: 2px; flex: 1; background: #20262c; transition: background .2s; }
+.neural-auth .auth-password-meter i.is-met { background: #8da5ba; }
+.neural-auth .auth-form .button { min-height: 47px; border: 1px solid #e0e4e9; border-radius: 9px; background: #e0e4e9; color: #10151b; font-size: 15px; font-weight: 550; box-shadow: none; }
+.neural-auth .auth-form .button:hover { background: #f2f4f7; }
+.neural-auth .auth-mode-footer { margin: 26px 0 0; text-align: center; font-size: 13px; color: #858c95; }
+.neural-auth .auth-mode-footer button { padding: 0; border: 0; border-bottom: 1px solid #30373e; background: transparent; color: #e1e5e9; font: inherit; cursor: pointer; }
+.neural-auth .password-note, .neural-auth .password-note svg { color: #9ba7b3; }
+.neural-auth button:focus-visible { outline: 2px solid #accbe5; outline-offset: 3px; }
+.neural-auth .auth-toast { background: #211519; border-color: #6a373e; color: #ffc3c3; }
+@media (min-width: 1800px) { .neural-auth .auth-panel { width: 28%; } .neural-auth .auth-card { max-width: 460px; } }
+@media (max-width: 1000px) and (min-width: 760px) { .auth-layout.neural-auth { padding-right: 4vw; } .neural-auth .auth-panel { min-width: 320px; } .neural-auth .auth-card { padding: 28px 24px; } }
+@media (max-width: 759px) { .auth-layout.neural-auth { justify-content: center; padding: 240px 20px 40px; } .neural-auth .auth-panel { width: 100%; min-width: 0; } .neural-auth .auth-card { max-width: 400px; padding: 28px 24px; } .neural-auth .auth-wordmark { top: 22px; left: 24px; } .neural-auth .auth-neural-scene { opacity: .65; } }

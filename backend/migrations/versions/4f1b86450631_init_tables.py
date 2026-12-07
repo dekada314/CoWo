@@ -88,7 +88,9 @@ def upgrade() -> None:
         ["thread_id", "created_at"],
         unique=False,
     )
-    op.create_index("ix_agent_runs_user", "agent_runs", ["user_id"], unique=False)
+    op.create_index(
+        "ix_agent_runs_user", "agent_runs", ["user_id"], unique=False
+    )
     op.create_table(
         "chat_sessions",
         sa.Column("user_id", sa.UUID(), nullable=False),
@@ -109,7 +111,9 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_chat_sessions_user", "chat_sessions", ["user_id"], unique=False)
+    op.create_index(
+        "ix_chat_sessions_user", "chat_sessions", ["user_id"], unique=False
+    )
     op.create_index(
         "ix_chat_sessions_user_updated",
         "chat_sessions",
@@ -149,7 +153,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(["uploaded_by"], ["users.id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(
+            ["uploaded_by"], ["users.id"], ondelete="SET NULL"
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_table(
@@ -172,7 +178,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(["document_id"], ["documents.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["document_id"], ["documents.id"], ondelete="CASCADE"
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(
@@ -268,14 +276,22 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_index("ix_ingestion_jobs_version_created", table_name="ingestion_jobs")
-    op.drop_index("ix_ingestion_jobs_status_created", table_name="ingestion_jobs")
-    op.drop_index("ix_ingestion_jobs_document_version", table_name="ingestion_jobs")
+    op.drop_index(
+        "ix_ingestion_jobs_version_created", table_name="ingestion_jobs"
+    )
+    op.drop_index(
+        "ix_ingestion_jobs_status_created", table_name="ingestion_jobs"
+    )
+    op.drop_index(
+        "ix_ingestion_jobs_document_version", table_name="ingestion_jobs"
+    )
     op.drop_table("ingestion_jobs")
     op.drop_index(
         "uq_document_versions_document_version", table_name="document_versions"
     )
-    op.drop_index("ix_document_versions_content_hash", table_name="document_versions")
+    op.drop_index(
+        "ix_document_versions_content_hash", table_name="document_versions"
+    )
     op.drop_table("document_versions")
     op.drop_table("documents")
     op.drop_index("ix_chat_sessions_user_updated", table_name="chat_sessions")

@@ -3,13 +3,13 @@ import hashlib
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-from src.application.ingestion.contracts import (
+from ingestion_service.application.ingestion.contracts import (
     ClaimedJob,
     IngestionError,
     KnowledgeCard,
 )
-from src.application.ingestion.runner import IngestionRunner
-from src.core.settings import IngestionSettings
+from ingestion_service.application.ingestion.runner import IngestionRunner
+from ingestion_service.core.settings import IngestionSettings
 
 
 class Storage:
@@ -21,7 +21,7 @@ def test_duplicate_delivery_does_not_execute_pipeline():
     async def scenario():
         store, pipeline, projector = AsyncMock(), AsyncMock(), AsyncMock()
         store.claim.return_value = None
-        await IngestionRunner(
+        retry_delay = await IngestionRunner(
             store,
             Storage(),
             pipeline,
@@ -32,6 +32,7 @@ def test_duplicate_delivery_does_not_execute_pipeline():
         pipeline.run.assert_not_called()
         projector.project.assert_not_called()
         store.complete.assert_not_called()
+        assert retry_delay is None
 
     asyncio.run(scenario())
 
@@ -53,8 +54,11 @@ def test_pipeline_failure_records_safe_retryable_error():
         store, pipeline, projector = AsyncMock(), AsyncMock(), AsyncMock()
         claim = make_claim()
         store.claim.return_value = claim
-        pipeline.run.side_effect = IngestionError("llm_unavailable", retryable=True)
-        await IngestionRunner(
+        store.fail.return_value = 30
+        pipeline.run.side_effect = IngestionError(
+            "llm_unavailable", retryable=True
+        )
+        retry_delay = await IngestionRunner(
             store,
             Storage(),
             pipeline,
@@ -67,6 +71,7 @@ def test_pipeline_failure_records_safe_retryable_error():
         error = store.fail.call_args.args[1]
         assert error.retryable
         assert str(error) == "llm_unavailable"
+        assert retry_delay == 30
 
     asyncio.run(scenario())
 
@@ -87,9 +92,9 @@ def test_lease_loss_cancels_work_without_committing_or_marking_new_owner_failed(
         store.heartbeat.return_value = False
         pipeline.run.side_effect = block
         config = IngestionSettings(_env_file=None, heartbeat_seconds=1)
-        await IngestionRunner(store, Storage(), pipeline, projector, config, 100).run(
-            claim.id
-        )
+        await IngestionRunner(
+            store, Storage(), pipeline, projector, config, 100
+        ).run(claim.id)
         assert cancelled.is_set()
         store.fail.assert_not_called()
         store.complete.assert_not_called()
@@ -105,7 +110,10 @@ def test_valid_card_is_committed_once():
         card = KnowledgeCard(
             summary="Summary",
             key_points=["Point"],
-            community={"name": "Science", "description": "Scientific knowledge"},
+            community={
+                "name": "Science",
+                "description": "Scientific knowledge",
+            },
             domain={"name": "AI", "description": "Artificial intelligence"},
             concepts=[{"name": "RAG", "description": "Retrieval"}],
         )

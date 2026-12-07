@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { humanizeErrorCode } from "../lib/api";
 import type { StoredJob } from "../types";
 
 type Props = {
@@ -72,15 +73,15 @@ export function JobsTable({
         <div className="jobs-list">
           {jobs.map((job) => (
             <article className="job-row" key={job.id}>
-              <span className="job-file-icon"><FileText size={20} /></span>
+              <span className={`job-dot job-dot--${job.status}`} aria-hidden="true" />
               <div className="job-main">
-                <strong title={job.filename}>{job.filename}</strong>
+                {job.status === "completed" ? <button className="document-title" title={job.filename} onClick={() => onOpen(job)}>{job.filename}</button> : <strong title={job.filename}>{job.filename}</strong>}
                 <div className="job-meta">
                   <span>{dateLabel(job.created_at)}</span>
-                  <span>Попытка {job.attempt}</span>
-                  {job.stage && <span>{stageLabels[job.stage] ?? job.stage}</span>}
+                  {job.status !== "completed" && job.attempt > 1 && <span>Попытка {job.attempt}</span>}
+                  {job.status !== "completed" && job.stage && <span>{stageLabels[job.stage] ?? job.stage}</span>}
                 </div>
-                {job.error_message && <small className="job-error">{job.error_message}</small>}
+                {job.error_message && <small className="job-error">{humanizeErrorCode(job.error_message)}</small>}
               </div>
               <span className={`status status--${job.status}`}>
                 <i /> {statusLabels[job.status]}

@@ -3,10 +3,12 @@ import json
 
 import httpx
 import pytest
-
-from src.application.ingestion.contracts import IngestionError, KnowledgeCard
-from src.core.settings import LLMSettings
-from src.infrastructure.llm.analyst import AnalystAgent
+from ingestion_service.application.ingestion.contracts import (
+    IngestionError,
+    KnowledgeCard,
+)
+from ingestion_service.core.settings import LLMSettings
+from ingestion_service.infrastructure.llm.analyst import AnalystAgent
 
 CARD = {
     "summary": "Document summary",
@@ -31,7 +33,11 @@ def test_analyst_maps_all_fragments_and_bounds_concurrency():
             await asyncio.sleep(0.01)
             active -= 1
             mapped = "Summarize the evidence" in body["messages"][0]["content"]
-            result = {"summary": "Facts", "concepts": ["Chunking"]} if mapped else CARD
+            result = (
+                {"summary": "Facts", "concepts": ["Chunking"]}
+                if mapped
+                else CARD
+            )
             return httpx.Response(
                 200,
                 json={
@@ -44,7 +50,9 @@ def test_analyst_maps_all_fragments_and_bounds_concurrency():
                 },
             )
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle)
+        ) as client:
             config = LLMSettings(
                 _env_file=None,
                 model_analyst="local-test",
@@ -58,8 +66,14 @@ def test_analyst_maps_all_fragments_and_bounds_concurrency():
         assert len(seen) == 6
         assert peak == 2
         for i in range(5):
-            assert any(f"part-{i}:" in r["messages"][1]["content"] for r in seen)
+            assert any(
+                f"part-{i}:" in r["messages"][1]["content"] for r in seen
+            )
         assert all(r["model"] == "local-test" for r in seen)
+        assert all("reasoning_effort" not in r for r in seen)
+        assert all("seed" not in r for r in seen)
+        assert all(r["max_tokens"] == 512 for r in seen[:-1])
+        assert seen[-1]["max_tokens"] == 2048
         assert "source_content" in seen[0]["messages"][1]["content"]
 
     asyncio.run(scenario())
@@ -94,7 +108,11 @@ def test_invalid_card_is_rejected():
                     200,
                     json={
                         "choices": [
-                            {"message": {"content": '{"summary": "incomplete"}'}}
+                            {
+                                "message": {
+                                    "content": '{"summary": "incomplete"}'
+                                }
+                            }
                         ]
                     },
                 )
@@ -103,8 +121,40 @@ def test_invalid_card_is_rejected():
             agent = AnalystAgent(
                 client, LLMSettings(_env_file=None, model_analyst="test")
             )
-            with pytest.raises(IngestionError, match="llm_invalid_structured_output"):
+            with pytest.raises(
+                IngestionError, match="llm_invalid_structured_output"
+            ):
                 await agent.analyze(["text"])
+
+    asyncio.run(scenario())
+
+
+def test_gemini_receives_structured_response_schema():
+    async def scenario():
+        seen = []
+
+        def handle(request):
+            seen.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": json.dumps(CARD)}}]},
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle)
+        ) as client:
+            config = LLMSettings(
+                _env_file=None,
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+                model_analyst="gemini",
+            )
+            await AnalystAgent(client, config).analyze(["test"])
+        response_format = seen[0]["response_format"]
+        assert response_format["type"] == "json_schema"
+        assert (
+            response_format["json_schema"]["schema"]
+            == KnowledgeCard.model_json_schema()
+        )
 
     asyncio.run(scenario())
 

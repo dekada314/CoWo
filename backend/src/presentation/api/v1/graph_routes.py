@@ -5,9 +5,11 @@ from fastapi import APIRouter, Depends
 
 from src.application.graph.contracts import KnowledgeGraphView
 from src.application.graph.service import KnowledgeGraphService
-from src.application.ingestion.contracts import KnowledgeCardView
-from src.domain.entities.user import User
-from src.presentation.api.dependencies.auth import require_user
+from src.contracts.ingestion import KnowledgeCardView
+from src.presentation.api.dependencies.auth import (
+    AuthenticatedUser,
+    require_user,
+)
 
 router = APIRouter(prefix="/graph", tags=["graph"])
 
@@ -16,7 +18,7 @@ router = APIRouter(prefix="/graph", tags=["graph"])
 @inject
 async def get_graph(
     service: FromDishka[KnowledgeGraphService],
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[AuthenticatedUser, Depends(require_user)],
 ) -> KnowledgeGraphView:
     return await service.overview(user.id)
 
@@ -29,6 +31,6 @@ async def get_graph(
 async def get_concept_cards(
     concept_id: str,
     service: FromDishka[KnowledgeGraphService],
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[AuthenticatedUser, Depends(require_user)],
 ) -> list[KnowledgeCardView]:
     return await service.concept_cards(concept_id, user.id)

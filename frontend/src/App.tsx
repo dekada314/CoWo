@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   CheckCircle2,
-  Clock3,
-  FileStack,
   LibraryBig,
   LogOut,
   MessageSquareText,
   Network,
-  Server,
+  Settings,
   X,
 } from "lucide-react";
 import { AskPanel } from "./components/AskPanel";
+import { NeuralBackground } from "./components/NeuralBackground";
 import { AuthScreen } from "./components/AuthScreen";
 import { CardModal } from "./components/CardModal";
 import { GraphExplorer } from "./components/GraphExplorer";
 import { JobsTable } from "./components/JobsTable";
+import { LLMSettingsPanel } from "./components/LLMSettingsPanel";
 import { UploadZone } from "./components/UploadZone";
 import { api, humanizeError, refreshAccessToken } from "./lib/api";
 import type { KnowledgeCard, StoredJob, User } from "./types";
+import { readPreferences, savePreferences, type Preferences } from "./lib/preferences";
 
-type View = "library" | "graph" | "ask";
+type View = "library" | "graph" | "ask" | "settings";
 
 type OpenCard = {
   card: KnowledgeCard;
@@ -31,11 +31,15 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [view, setView] = useState<View>("library");
+  const [preferences, setPreferences] = useState(readPreferences);
+  function updatePreferences(value: Preferences) { setPreferences(value); savePreferences(value); }
   const [jobs, setJobs] = useState<StoredJob[]>([]);
   const [uploading, setUploading] = useState(false);
   const [deletingJobIds, setDeletingJobIds] = useState<Set<string>>(new Set());
   const [openCard, setOpenCard] = useState<OpenCard | null>(null);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [view]);
 
   async function loadUser() {
     const currentUser = await api.me();
@@ -117,7 +121,6 @@ export default function App() {
       try {
         setJobs(await api.listDocuments());
       } catch {
-        // Keep the optimistic entries; polling will still update their status.
       }
       setNotice({ kind: "success", text: created.length === 1 ? "Документ принят в обработку" : `${created.length} документов приняты в обработку` });
     } catch (error) {
@@ -203,6 +206,8 @@ export default function App() {
 
   const completed = jobs.filter((job) => job.status === "completed").length;
   const processing = jobs.filter((job) => job.status === "queued" || job.status === "running").length;
+  const documentWord = new Intl.PluralRules("ru").select(jobs.length);
+  const documentLabel = documentWord === "one" ? "документ" : documentWord === "few" ? "документа" : "документов";
 
   if (initializing) {
     return (
@@ -220,33 +225,15 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark"><Network size={21} /></span>
-          <span>CoWo</span>
-        </div>
-        <nav aria-label="Основная навигация">
-          <button className={view === "library" ? "is-active" : ""} onClick={() => setView("library")}>
-            <LibraryBig size={19} /> Библиотека
-          </button>
-          <button className={view === "graph" ? "is-active" : ""} onClick={() => setView("graph")}>
-            <Network size={19} /> Граф знаний
-          </button>
-          <button className={view === "ask" ? "is-active" : ""} onClick={() => setView("ask")}>
-            <MessageSquareText size={19} /> Спросить базу
-          </button>
+      <header className="reference-header">
+        <div className="reference-brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4 3.5 19h17L12 4Z" stroke="#8797a7" strokeWidth="1.2" /><circle cx="12" cy="4" r="3.2" fill="#abcbe8" /><circle cx="3.5" cy="19" r="2.7" fill="#dce0e5" /><circle cx="20.5" cy="19" r="2.7" fill="#dce0e5" /></svg><strong>CoWO</strong></div>
+        <nav aria-label="Разделы">
+          <button className={view === "library" ? "active" : ""} onClick={() => setView("library")}>Документы</button>
+          <button className={view === "ask" ? "active" : ""} onClick={() => setView("ask")}>Чат</button>
+          <button className={view === "graph" ? "active" : ""} onClick={() => setView("graph")}>Граф</button>
         </nav>
-        <div className="system-card">
-          <span><Server size={17} /></span>
-          <div><strong>Локальный контур</strong><small>Данные остаются внутри</small></div>
-        </div>
-        <div className="sidebar-user">
-          <span className="avatar">{user.email[0].toUpperCase()}</span>
-          <div><strong>{user.email.split("@")[0]}</strong><small>{user.email}</small></div>
-          <button className="icon-button" onClick={logout} aria-label="Выйти"><LogOut size={18} /></button>
-        </div>
-      </aside>
-
+        <div className="reference-account"><button className={`icon-button ${view === "settings" ? "is-active" : ""}`} onClick={() => setView("settings")} aria-label="Настройки" title="Настройки"><Settings size={18} /></button><button className="icon-button" onClick={logout} aria-label="Выйти" title="Выйти"><LogOut size={18} /></button></div>
+      </header>
       <main className="workspace">
         <header className="mobile-header">
           <div className="brand"><span className="brand-mark"><Network size={19} /></span><span>CoWo</span></div>
@@ -255,24 +242,8 @@ export default function App() {
 
         {view === "library" ? (
           <div className="library-view">
-            <header className="page-heading">
-              <div>
-                <p className="eyebrow">Добрый день</p>
-                <h1>Ваша база знаний</h1>
-                <p>Загружайте материалы — остальное возьмут на себя агенты.</p>
-              </div>
-              <button className="button button--dark" onClick={() => setView("ask")}>
-                <MessageSquareText size={18} /> Задать вопрос
-              </button>
-            </header>
-
-            <section className="stats" aria-label="Статистика библиотеки">
-              <div><span className="stat-icon"><FileStack size={20} /></span><div><strong>{jobs.length}</strong><small>Всего документов</small></div></div>
-              <div><span className="stat-icon"><CheckCircle2 size={20} /></span><div><strong>{completed}</strong><small>Готово к поиску</small></div></div>
-              <div><span className="stat-icon"><Clock3 size={20} /></span><div><strong>{processing}</strong><small>В обработке</small></div></div>
-              <div><span className="stat-icon"><BookOpen size={20} /></span><div><strong>{completed ? "Online" : "—"}</strong><small>Knowledge graph</small></div></div>
-            </section>
-
+            <NeuralBackground animated={preferences.animateSignals} labels={jobs.filter((job) => job.status === "completed").slice(0, 6).map((job) => job.filename)} />
+            <header className="library-reference-heading"><h1>Корпус знаний</h1><p>{jobs.length} {documentLabel} · {completed} обработано{processing ? ` · ${processing} в работе` : ""}</p></header>
             <div className="library-grid">
               <UploadZone loading={uploading} onUpload={upload} />
               <JobsTable
@@ -285,7 +256,7 @@ export default function App() {
               />
             </div>
           </div>
-        ) : view === "graph" ? <GraphExplorer onOpenCard={openGraphCard} /> : <AskPanel />}
+        ) : view === "graph" ? <GraphExplorer key={user.id} onOpenCard={openGraphCard} preferences={preferences} revision={jobs.filter((job) => job.status === "completed").map((job) => job.id).join(",")} processing={processing > 0} /> : view === "settings" ? <LLMSettingsPanel preferences={preferences} onPreferencesChange={updatePreferences} /> : <AskPanel preferences={preferences} />}
 
         <nav className="mobile-nav" aria-label="Мобильная навигация">
           <button className={view === "library" ? "is-active" : ""} onClick={() => setView("library")}><LibraryBig size={19} /><span>Библиотека</span></button>
@@ -304,7 +275,7 @@ export default function App() {
       )}
 
       {notice && (
-        <div className={`toast toast--${notice.kind}`} role="status">
+        <div className={`toast toast--${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
           {notice.kind === "success" ? <CheckCircle2 size={19} /> : <X size={19} />}
           <span>{notice.text}</span>
           <button onClick={() => setNotice(null)} aria-label="Закрыть"><X size={16} /></button>

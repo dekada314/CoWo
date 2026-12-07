@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Download, Network, X } from "lucide-react";
 import type { KnowledgeCard } from "../types";
 
@@ -10,21 +10,33 @@ type Props = {
 };
 
 export function CardModal({ card, filename, onClose, onDownload }: Props) {
+  const dialog = useRef<HTMLElement>(null);
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.current?.focus();
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
+      if (event.key === "Tab") {
+        const controls = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input, [tabindex="0"]');
+        if (!controls?.length) return;
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
     }
     window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
+    return () => { window.removeEventListener("keydown", escape); document.body.style.overflow = overflow; previous?.focus(); };
   }, [onClose]);
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="card-modal" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
+      <section ref={dialog} tabIndex={-1} className="card-modal" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="card-dialog-title">
         <header className="modal-header">
           <div>
             <p className="eyebrow">Карточка знаний</p>
-            <h2>{filename}</h2>
+            <h2 id="card-dialog-title">{filename}</h2>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={20} /></button>
         </header>

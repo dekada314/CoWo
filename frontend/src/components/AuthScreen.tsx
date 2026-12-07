@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
-import { AlertCircle, BookOpen, Check, LoaderCircle, Network, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, Check, Eye, EyeOff, LoaderCircle, X } from "lucide-react";
 import { api, humanizeError } from "../lib/api";
+import { AuthNeuralScene } from "./AuthNeuralScene";
+import "../auth.css";
 
 type Props = {
   onAuthenticated: () => Promise<void>;
@@ -12,12 +14,23 @@ export function AuthScreen({ onAuthenticated }: Props) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!error) return;
     const timer = window.setTimeout(() => setError(""), 6000);
     return () => window.clearTimeout(timer);
   }, [error]);
+
+  function emailPolicyError(value: string): string | null {
+    const normalized = value.trim();
+    if (!normalized) return "Введите email";
+    if (normalized.length > 64) return "Email слишком длинный (максимум 64 символа)";
+    if (!/^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(normalized)) {
+      return "Введите корректный email";
+    }
+    return null;
+  }
 
   function passwordPolicyError(value: string): string | null {
     if (value.length < 8) return "Пароль должен содержать минимум 8 символов";
@@ -32,6 +45,11 @@ export function AuthScreen({ onAuthenticated }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const emailError = emailPolicyError(email);
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
     if (mode === "register") {
       const policyError = passwordPolicyError(password);
       if (policyError) {
@@ -60,51 +78,30 @@ export function AuthScreen({ onAuthenticated }: Props) {
   }
 
   return (
-    <main className="auth-layout">
-      <section className="auth-story">
-        <div className="brand brand--light">
-          <span className="brand-mark"><Network size={21} /></span>
-          <span>CoWo</span>
-        </div>
-        <div className="story-copy">
-          <p className="eyebrow eyebrow--light">Knowledge workspace</p>
-          <h1>Документы, которые становятся связным знанием.</h1>
-          <p className="story-description">
-            Загружайте материалы, собирайте граф смыслов и получайте ответы со
-            ссылками на первоисточники.
-          </p>
-          <div className="story-features">
-            <div><BookOpen size={20} /><span>Единая библиотека документов</span></div>
-            <div><Network size={20} /><span>Автоматический граф концептов</span></div>
-            <div><ShieldCheck size={20} /><span>Локальные модели и ваши данные</span></div>
-          </div>
-        </div>
-        <div className="story-orbit" aria-hidden="true">
-          <span className="orbit-node orbit-node--one" />
-          <span className="orbit-node orbit-node--two" />
-          <span className="orbit-node orbit-node--three" />
-          <span className="orbit-line orbit-line--one" />
-          <span className="orbit-line orbit-line--two" />
-        </div>
-        <p className="story-footnote">Private by design · OpenAI-compatible</p>
-      </section>
+    <main className="auth-layout neural-auth">
+      <AuthNeuralScene />
+      <div className="auth-wordmark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4 3.5 19h17L12 4Z" stroke="#8797a7" strokeWidth="1.2" /><circle cx="12" cy="4" r="3.2" fill="#abcbe8" /><circle cx="3.5" cy="19" r="2.7" fill="#dce0e5" /><circle cx="20.5" cy="19" r="2.7" fill="#dce0e5" /></svg>
+        <span>CoWO</span>
+      </div>
 
       <section className="auth-panel">
         <div className="auth-card">
           <div className="auth-heading">
-            <p className="eyebrow">Рабочее пространство</p>
-            <h2>{mode === "login" ? "С возвращением" : "Создайте аккаунт"}</h2>
+            <h2>{mode === "login" ? "Добро пожаловать" : "Создайте аккаунт"}</h2>
             <p>
               {mode === "login"
-                ? "Войдите, чтобы продолжить работу с базой знаний."
+                ? "Войдите, чтобы продолжить работу с корпусом."
                 : "Пара минут — и можно загружать первые документы."}
             </p>
           </div>
 
-          <div className="auth-switch" role="tablist" aria-label="Режим авторизации">
+          <div className="auth-switch" role="group" aria-label="Режим авторизации">
             <button
               type="button"
               className={mode === "login" ? "is-active" : ""}
+              aria-pressed={mode === "login"}
+              disabled={loading}
               onClick={() => changeMode("login")}
             >
               Вход
@@ -112,28 +109,31 @@ export function AuthScreen({ onAuthenticated }: Props) {
             <button
               type="button"
               className={mode === "register" ? "is-active" : ""}
+              aria-pressed={mode === "register"}
+              disabled={loading}
               onClick={() => changeMode("register")}
             >
               Регистрация
             </button>
           </div>
 
-          <form onSubmit={submit} className="auth-form">
+          <form onSubmit={submit} className="auth-form" noValidate>
             <label>
               <span>Email</span>
               <input
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
+                placeholder="you@company.ru"
                 autoComplete="email"
+                aria-invalid={Boolean(error) && Boolean(emailPolicyError(email))}
                 required
               />
             </label>
             <label>
               <span>Пароль</span>
-              <input
-                type="password"
+              <div className="auth-password-field"><input
+                type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);
@@ -146,7 +146,11 @@ export function AuthScreen({ onAuthenticated }: Props) {
                 aria-invalid={mode === "register" && Boolean(error)}
                 required
               />
+              <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"} aria-pressed={showPassword}>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button></div>
             </label>
+            <div className="auth-password-meter" aria-hidden="true">{[password.length >= 8, /\p{Lu}/u.test(password), /\p{Ll}/u.test(password), password.length >= 12].map((met, index) => <i key={index} className={met ? "is-met" : ""} />)}</div>
             {mode === "register" && (
               <div className="password-note">
                 <Check size={15} /> Минимум 8 символов, заглавная и строчная буквы
@@ -157,6 +161,7 @@ export function AuthScreen({ onAuthenticated }: Props) {
               {mode === "login" ? "Войти" : "Создать аккаунт"}
             </button>
           </form>
+          <p className="auth-mode-footer">{mode === "login" ? "Нет аккаунта? " : "Уже есть аккаунт? "}<button type="button" disabled={loading} onClick={() => changeMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Зарегистрироваться" : "Войти"}</button></p>
         </div>
       </section>
       {error && (

@@ -1,0 +1,29 @@
+name: ingestion
+on:
+  pull_request:
+    paths:
+      - 'ingestion/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/ingestion.yml'
+  push:
+    paths:
+      - 'ingestion/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/ingestion.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ingestion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      - run: docker build -t cowo-ingestion .

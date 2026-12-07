@@ -1,4 +1,64 @@
 services:
+  auth:
+    build:
+      context: ./auth
+      dockerfile: Dockerfile
+    env_file:
+      - ./auth/.env
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks:
+      - cowo_back_network
+  auth-postgres:
+    image: postgres:18.4
+    env_file:
+      - ./auth/.env
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cowo_back_network
+  auth-migrate:
+    build:
+      context: ./auth
+      dockerfile: Dockerfile
+    command: alembic upgrade head
+    env_file:
+      - ./auth/.env
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - cowo_back_network
+  knowledge:
+    build:
+      context: ./knowledge
+      dockerfile: Dockerfile
+    env_file:
+      - ./knowledge/.env
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      falkordb:
+        condition: service_healthy
+    networks:
+      - cowo_back_network
   frontend:
     build:
       context: .
@@ -9,20 +69,26 @@ services:
     depends_on:
       app:
         condition: service_started
+      ingestion-api:
+        condition: service_started
+      auth:
+        condition: service_started
     networks:
       - cowo_back_network
   app:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./backend
+      dockerfile: Dockerfile
     container_name: app
     restart: unless-stopped
     env_file:
-      - .env
+      - ./backend/.env
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
       - ./logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,8 +98,56 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      falkordb:
+      knowledge:
+        condition: service_started
+    networks:
+      - cowo_back_network
+  ingestion-api:
+    build:
+      context: ./ingestion
+      dockerfile: Dockerfile
+    env_file:
+      - ./ingestion/.env
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      ingestion-postgres:
         condition: service_healthy
+      ingestion-migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      knowledge:
+        condition: service_started
+    networks:
+      - cowo_back_network
+  ingestion-postgres:
+    image: postgres:18.4
+    env_file:
+      - ./ingestion/.env
+    volumes:
+      - ingestion_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cowo_back_network
+  ingestion-migrate:
+    build:
+      context: ./ingestion
+      dockerfile: Dockerfile
+    command: alembic upgrade head
+    env_file:
+      - ./ingestion/.env
+    depends_on:
+      ingestion-postgres:
+        condition: service_healthy
+    restart: "no"
     networks:
       - cowo_back_network
   postgres:
@@ -56,11 +170,11 @@ services:
 
   migrate:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
-    command: alembic -c /app/alembic.ini upgrade head
+      context: ./backend
+      dockerfile: Dockerfile
+    command: alembic -c /app/backend/alembic.ini upgrade head
     env_file:
-      - .env
+      - ./backend/.env
     depends_on:
       postgres:
         condition: service_healthy
@@ -131,6 +245,9 @@ services:
     image: falkordb/falkordb:latest
     container_name: falkor
     restart: unless-stopped
+    environment:
+      FALKORDB_DATA_PATH: /data
+      REDIS_ARGS: --appendonly yes --appendfsync everysec
     ports:
       - "127.0.0.1:${FALKORDB_PUBLIC_PORT:-6380}:6379"
     volumes:
@@ -166,10 +283,10 @@ services:
       - cowo_back_network
   worker:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./ingestion
+      dockerfile: Dockerfile
     env_file:
-      - .env
+      - ./ingestion/.env
     restart: unless-stopped
     stop_grace_period: 70s
     extra_hosts:
@@ -177,35 +294,33 @@ services:
     volumes:
       - ./logs:/app/logs
     command: >
-      taskiq worker src.infrastructure.taskiq.broker:broker src.infrastructure.taskiq.tasks
+      taskiq worker ingestion_service.infrastructure.taskiq.broker:broker ingestion_service.infrastructure.taskiq.tasks
       --workers ${INGESTION_WORKER_PROCESSES:-1}
       --max-async-tasks ${INGESTION_WORKER_CONCURRENCY:-2}
       --max-prefetch 0 --ack-type when_executed --wait-tasks-timeout 60
     depends_on:
-      migrate:
+      ingestion-migrate:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
-      falkordb:
-        condition: service_healthy
+      knowledge:
+        condition: service_started
 
     networks:
       - cowo_back_network
 
-  dispatcher:
+  ingestion-dispatcher:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./ingestion
+      dockerfile: Dockerfile
     env_file:
-      - .env
-    command: python -m src.infrastructure.taskiq.dispatcher
+      - ./ingestion/.env
+    command: python -m ingestion_service.infrastructure.taskiq.dispatcher
     restart: unless-stopped
-    volumes:
-      - ./logs:/app/logs
     depends_on:
-      migrate:
+      ingestion-migrate:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
@@ -214,13 +329,13 @@ services:
 
   scheduler:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./ingestion
+      dockerfile: Dockerfile
     env_file:
-      - .env
+      - ./ingestion/.env
     command: >
-      taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler
-      src.infrastructure.taskiq.tasks --skip-first-run
+      taskiq scheduler ingestion_service.infrastructure.taskiq.scheduler:scheduler
+      ingestion_service.infrastructure.taskiq.tasks --skip-first-run
     restart: unless-stopped
     volumes:
       - ./logs:/app/logs
@@ -232,6 +347,8 @@ services:
 
 
 volumes:
+  auth_postgres_data:
+  ingestion_postgres_data:
   postgres_data:
   minio_data:
   redis_data:
